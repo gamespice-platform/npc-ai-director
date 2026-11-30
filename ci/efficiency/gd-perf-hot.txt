@@ -1,0 +1,20 @@
+# Runtime scripts checked by gs-ci scripts/check-gd-perf.py (tools/gd_perf_lint.py).
+# One fnmatch glob per line over tracked paths. Baseline: ci/efficiency/gd-perf.tsv (shrink only).
+addons/gs_npc_ai_director/core/gs_npc_director_difficulty.gd
+addons/gs_npc_ai_director/core/gs_npc_director_flow.gd
+addons/gs_npc_ai_director/core/gs_npc_director_grace.gd
+addons/gs_npc_ai_director/core/gs_npc_director_rules.gd
+addons/gs_npc_ai_director/core/gs_npc_director_skill.gd
+addons/gs_npc_ai_director/core/gs_npc_director_specials.gd
+addons/gs_npc_ai_director/core/gs_npc_director_stress.gd
+addons/gs_npc_ai_director/core/gs_npc_director_waves.gd
+addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd
+addons/gs_npc_ai_director/core/gs_wave_set.gd
+addons/gs_npc_ai_director/core/gs_wave_spec.gd
+addons/gs_npc_ai_director/gs_npc_ai_director_api.gd
+addons/gs_npc_ai_director/gs_npc_ai_director_plugin.gd
+addons/gs_npc_ai_director/runtime/gs_npc_director.gd
+addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd
+
+# Run once or per event (specs, validation, parsing, serialization), not per frame:
+cold+: ^(from_.*|to_.*|describe.*|specs|cvar_specs|set_cvar|follow_cvars|validate.*|parse_.*|_parse_.*|serialize.*|deserialize.*|save.*|_save.*|open.*|close.*|start.*|stop.*|connect.*|disconnect.*)$
