@@ -12,13 +12,13 @@ extends "res://examples/selftest/director_waves.gd"
 ## face, and a reclaim that deletes the ambush the party is walking into. All four are
 ## here, driven by a stress figure fed the way a real game would feed it.
 
-const CHECKS := 97
+const CHECKS := 100
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
 ## bailed out early after a failed guard is counted as not finished on purpose. The CHECKS
 ## total is the other half — see docs/testing.md.
-const SECTIONS := 21
+const SECTIONS := 22
 
 
 func _ready() -> void:
@@ -36,6 +36,7 @@ func _run() -> void:
 	_test_rules()
 	_test_stress()
 	_test_stress_seeding()
+	_test_threat_count()
 	_test_flow()
 	_test_population()
 	_test_cycle()
@@ -471,6 +472,40 @@ func _test_spawn_points_from_nav() -> void:
 	)
 
 	director.queue_free()
+	_done()
+
+
+## The threat count stress reads: one spawner pass (gs-npc count_near_each) gives every player the npcs_near count the
+## per-player scan gives, in the order stress walks them; an older spawner keeps the per-player scan.
+func _test_threat_count() -> void:
+	_section("stress: threat count")
+
+	var spawner := _spawner()
+	var rules := _rules()
+	rules.stress_threat_radius = 8.0
+	var director := _director(spawner, rules)
+
+	for i in 9:
+		spawner.spawn(&"zombie", Vector3(float(i) * 2.0, 0, -float(i % 3)), &"director")
+
+	director.report_player(&"a", Vector3(0, 0, 0), 1.0)
+	director.report_player(&"b", Vector3(16, 0, 0), 1.0)
+	director.report_player(&"c", Vector3(-100, 0, 0), 1.0)
+
+	_check(director._count_threats(), "a spawner with count_near_each counts every player in one pass")
+
+	var want := PackedInt32Array()
+	for id in director._players:
+		want.append(spawner.npcs_near((director._players[id] as GSNpcDirectorStress).position, 8.0).size())
+
+	_check(director._threats == want and want[0] > 0 and want[2] == 0, "and each count is npcs_near's, in stress order",
+		"%s against %s" % [director._threats, want])
+
+	director._spawner_counts = false
+	_check(not director._count_threats(), "a spawner without it leaves stress on the per-player scan")
+
+	director.queue_free()
+	spawner.queue_free()
 	_done()
 
 

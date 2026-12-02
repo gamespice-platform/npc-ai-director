@@ -99,6 +99,13 @@ var _total_spawns: int = 0
 
 var _specials := GSNpcDirectorSpecials.new()
 
+## The players' positions and threat counts for [method _count_threats]; reused each tick.
+var _threat_at := PackedVector3Array()
+var _threats := PackedInt32Array()
+## The spawner [member _spawner_counts] was read from, and whether it has [code]count_near_each[/code] (gs-npc API 10).
+var _counts_for: GSNpcSpawner = null
+var _spawner_counts: bool = false
+
 var wave_count: int = 0
 var spawn_count: int = 0
 var refused_placements: int = 0
@@ -230,14 +237,47 @@ func tick(delta: float) -> void:
 
 
 func _advance_stress(delta: float) -> void:
+	var counted := _count_threats()
+	var i := 0
+
 	for id in _players:
 		var player: GSNpcDirectorStress = _players[id]
 		var threats := 0
 
-		if rules.stress_threat_radius > 0.0:
+		if counted:
+			threats = _threats[i]
+		elif rules.stress_threat_radius > 0.0:
 			threats = spawner.npcs_near(player.position, rules.stress_threat_radius).size()
 
 		player.advance(rules, player.position, player.health_fraction, threats, delta)
+		i += 1
+
+
+## Fills [member _threats] with the live NPCs within the threat radius of each player, in [member _players] order,
+## in one spawner pass (gs-npc API 10's [code]count_near_each[/code], native with gs-sim). False when the radius is off
+## or the spawner is older: [method _advance_stress] then asks [code]npcs_near[/code] per player, the same counts.
+func _count_threats() -> bool:
+	if rules.stress_threat_radius <= 0.0 or _players.is_empty():
+		return false
+
+	if _counts_for != spawner:
+		_counts_for = spawner
+		_spawner_counts = spawner.has_method(&"count_near_each")  # perf-lint: allow dynamic_call once per spawner; gs-npc before API 10 lacks it
+
+	if not _spawner_counts:
+		return false
+
+	if _threat_at.size() != _players.size():
+		_threat_at.resize(_players.size())
+
+	var i := 0
+
+	for id in _players:
+		_threat_at[i] = (_players[id] as GSNpcDirectorStress).position
+		i += 1
+
+	_threats = spawner.call(&"count_near_each", _threat_at, rules.stress_threat_radius)  # perf-lint: allow dynamic_call one per tick; a typed call fails to parse on gs-npc before API 10
+	return _threats.size() == _players.size()
 
 
 func _advance_skill(delta: float) -> void:
