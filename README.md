@@ -149,15 +149,11 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 
 ## Status
 
-GameSpice is large and still a big work in progress, in active development. A lot of it works, but it is not ready for general use yet. APIs, addon versions and layouts can change, so expect rough edges and breaking changes. No dates are promised.
+GameSpice is still a big work in progress and in active development. A lot of it works, but it is not ready yet.
 
-It is also a very large codebase: 94 public repositories in this organisation, many addons and many games built on them, and about 5,200 lines of code in this repo. That size is a big part of why things take time to finish and polish.
+GameSpice and the games built on it are now over 1.5 million lines of code as a whole. There is a lot to it, and that is a big part of why things take time. It is developed by one person right now, [gamemann](https://github.com/gamemann).
 
-- Works today: Decides how many enemies are alive and where new ones appear, based on how hard the players are having it.
-- Tested: headless suites `director_selftest.tscn`, `director_adapt_selftest.tscn`, `waves_selftest.tscn`.
-- In use: games in Zee's Games run it on live servers.
-- Not ready: the API is still moving; the latest tag is `v0.1.16` and any tag can still bring breaking changes.
-- Problems and plans: [issue tracker](https://github.com/gamespice-platform/npc-ai-director/issues).
+Expect rough edges and breaking changes. No dates are promised. Report problems on the [issue tracker](https://github.com/gamespice-platform/npc-ai-director/issues).
 
 ## Licence
 
