@@ -17,11 +17,26 @@ Pressure is **stress**. It rises when a player loses health or has enemies close
 
 The director only decides how many and where. What an enemy does is up to its brain ([GameSpice NPC AI](https://github.com/gamespice-platform/npc-ai) or your own).
 
-## Install
+## What it does
+
+| Feature | State |
+| --- | --- |
+| Pressure-driven director with the build-up, sustain, fade and relax cycle (`GSNpcDirector`) | Works |
+| Stress from player health loss and nearby enemies | Works |
+| Spawn points from navigation data, ahead of players along a route (`GSNpcDirectorFlow`) | Works |
+| Wave, night and clock scheduler (`GSNpcDirectorWaves`: `ROUNDS`, `CYCLE`, `CLOCK`) | Works |
+| Skill, difficulty and specials rules | Works, off by default |
+
+## Install / Getting started
 
 You need [Godot 4.7](https://godotengine.org/download). [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap) clones every project and links the addons for you.
 
 By hand: copy `addons/gs_npc_ai_director/`, [GameSpice NPC](https://github.com/gamespice-platform/npc)'s `addons/gs_npc/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into your project and enable them in **Project > Project Settings > Plugins**.
+
+```bash
+git clone https://github.com/gamespice-platform/npc-ai-director
+cp -r npc-ai-director/addons/gs_npc_ai_director your-project/addons/   # then enable the plugin; copy gs_core too
+```
 
 ## Use
 
@@ -130,6 +145,11 @@ godot --headless --path . res://examples/director_selftest.tscn
 godot --headless --path . res://examples/director_adapt_selftest.tscn
 godot --headless --path . res://examples/waves_selftest.tscn
 ```
+
+## Documentation
+
+- [`docs/history.md`](docs/history.md): History.
+- [`docs/waves.md`](docs/waves.md): Waves as config.
 
 ## Used by
 
