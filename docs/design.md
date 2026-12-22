@@ -81,7 +81,7 @@ That is deliberately one branch in one function rather than a flag on this class
 | Every number the director has an opinion about | `GSNpcDirectorRules`, layered like every `GSConfig` |
 | What may be spawned, and in what proportion | `GSNpcDirector.population` |
 | Where "ahead" is | `GSNpcDirectorFlow`, from the map's critical path |
-| What the players are experiencing | `report_player(id, position, health_fraction)` |
+| What the players are experiencing | `report_player(id, position, health_fraction)`, or `report_rows(names, positions, health)` for everybody at once (one native table with gs-sim) |
 | Whether pacing runs at all | `GSNpcDirector.enabled`, for a scripted set piece |
 | What a spawned NPC then does | its brain: GameSpice NPC's, or GameSpice NPC AI's |
 

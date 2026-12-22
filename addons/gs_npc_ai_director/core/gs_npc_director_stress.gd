@@ -104,6 +104,38 @@ func advance(
 	return value
 
 
+## Numbers per player in [method put_row]; GSSimDirectorStress.STRIDE.
+const ROW := 12
+
+
+## Writes this player into [param rows] from [param at], as GSSimDirectorStress lays a player out.
+func put_row(rows: PackedFloat64Array, at: int) -> void:
+	rows[at] = position.x
+	rows[at + 1] = position.y
+	rows[at + 2] = position.z
+	rows[at + 3] = health_fraction
+	rows[at + 4] = value
+	rows[at + 5] = travelled
+	rows[at + 6] = last_loss
+	rows[at + 7] = _last_health
+	rows[at + 8] = _last_position.x
+	rows[at + 9] = _last_position.y
+	rows[at + 10] = _last_position.z
+	rows[at + 11] = 1.0 if _seeded else 0.0
+
+
+## Reads back what [method put_row] wrote, as the table has it now.
+func take_row(rows: PackedFloat64Array, at: int) -> void:
+	position = Vector3(rows[at], rows[at + 1], rows[at + 2])
+	health_fraction = rows[at + 3]
+	value = rows[at + 4]
+	travelled = rows[at + 5]
+	last_loss = rows[at + 6]
+	_last_health = rows[at + 7]
+	_last_position = Vector3(rows[at + 8], rows[at + 9], rows[at + 10])
+	_seeded = rows[at + 11] != 0.0
+
+
 ## Puts the travel counter back to zero. Called when a relax begins.
 func reset_travel() -> void:
 	travelled = 0.0

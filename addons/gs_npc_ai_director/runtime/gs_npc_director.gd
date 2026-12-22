@@ -99,7 +99,7 @@ var _total_spawns: int = 0
 
 var _specials := GSNpcDirectorSpecials.new()
 
-## The players' positions and threat counts for [method _count_threats]; reused each tick.
+## The players' positions and threat counts for [method _count_threats].
 var _threat_at := PackedVector3Array()
 var _threats := PackedInt32Array()
 ## The spawner [member _spawner_counts] was read from, and whether it has [code]count_near_each[/code] (gs-npc API 10).
@@ -238,6 +238,18 @@ func tick(delta: float) -> void:
 
 func _advance_stress(delta: float) -> void:
 	var counted := _count_threats()
+
+	if _table_live:
+		if not counted:
+			_threats.clear()
+
+			if rules.stress_threat_radius > 0.0:
+				for position in _positions():
+					_threats.append(spawner.npcs_near(position, rules.stress_threat_radius).size())
+
+		_table.advance(delta, rules.stress_per_damage, rules.stress_per_threat, rules.stress_decay, _threats)
+		return
+
 	var i := 0
 
 	for id in _players:
@@ -267,15 +279,7 @@ func _count_threats() -> bool:
 	if not _spawner_counts:
 		return false
 
-	if _threat_at.size() != _players.size():
-		_threat_at.resize(_players.size())
-
-	var i := 0
-
-	for id in _players:
-		_threat_at[i] = (_players[id] as GSNpcDirectorStress).position
-		i += 1
-
+	_threat_at = _positions()
 	_threats = spawner.call(&"count_near_each", _threat_at, rules.stress_threat_radius)  # perf-lint: allow dynamic_call one per tick; a typed call fails to parse on gs-npc before API 10
 	return _threats.size() == _players.size()
 
@@ -284,16 +288,27 @@ func _advance_skill(delta: float) -> void:
 	if not rules.skill_enabled:
 		return
 
+	var losses := PackedFloat64Array()
+
+	if _table_live:
+		losses = _table.losses()
+
+	var i := 0
+
 	for id in _players:
 		var skill := _skill_of(id)
-		skill.add_damage((_players[id] as GSNpcDirectorStress).last_loss)
+		skill.add_damage(losses[i] if _table_live else (_players[id] as GSNpcDirectorStress).last_loss)
 		skill.advance(rules, delta)
+		i += 1
 
 
 ## The party's stress: the worst player's, or the average.
 func stress() -> float:
 	if _players.is_empty():
 		return 0.0
+
+	if _table_live:
+		return _table.stress(rules.stress_from_worst_player)
 
 	var worst := 0.0
 	var total := 0.0
@@ -346,8 +361,11 @@ func _go_to(to: Phase) -> void:
 		# The travel counters start now, or the relax ends on distance the party covered
 		# during the fight — which is most of it, and the relax would be over before it
 		# began.
-		for id in _players:
-			(_players[id] as GSNpcDirectorStress).reset_travel()
+		if _table_live:
+			_table.reset_travel()
+		else:
+			for id in _players:
+				(_players[id] as GSNpcDirectorStress).reset_travel()
 
 	phase_changed.emit(from, to)
 
@@ -618,8 +636,8 @@ func _party_flow() -> float:
 
 	var furthest := 0.0
 
-	for id in _players:
-		furthest = maxf(furthest, flow.flow_of((_players[id] as GSNpcDirectorStress).position))
+	for position in _positions():
+		furthest = maxf(furthest, flow.flow_of(position))
 
 	return furthest
 
@@ -657,13 +675,11 @@ func _is_visible_to_any_player(point: Vector3) -> bool:
 	if space == null:
 		return false
 
-	for id in _players:
-		var player: GSNpcDirectorStress = _players[id]
-
+	for position in _positions():
 		# Raised to about eye height at both ends. A ray between two points on the floor
 		# is blocked by every kerb and doorstep, so a floor-to-floor test reports that
 		# nothing is ever visible and the out-of-sight rule stops meaning anything.
-		var from := player.position + Vector3.UP * 1.6
+		var from := position + Vector3.UP * 1.6
 		var to := point + Vector3.UP * 1.6
 
 		var query := PhysicsRayQueryParameters3D.create(from, to)
@@ -745,6 +761,8 @@ func describe_lines() -> PackedStringArray:
 		out.append("specials     %.1f budget, %d spawned, %d denied" % [
 			_specials.budget, _specials.spawned, _specials.denied
 		])
+
+	_settle()
 
 	for id in _players:
 		var player: GSNpcDirectorStress = _players[id]

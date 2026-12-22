@@ -5,8 +5,8 @@ extends Node
 
 const BODY := "res://fixtures/npc_body.tscn"
 
-const CHECKS := 42
-const SECTIONS := 7
+const CHECKS := 44
+const SECTIONS := 8
 
 var _passed := 0
 var _failed := 0
@@ -34,6 +34,7 @@ func _run() -> void:
 	_test_off_switch()
 	_test_determinism()
 	_test_stuck_rescue()
+	_test_report_rows()
 
 	print("")
 	print("%d passed, %d failed" % [_passed, _failed])
@@ -406,4 +407,54 @@ func _test_determinism() -> void:
 	_check(d.has("skill") and d.has("difficulty") and d.has("specials"), "describe reports all three")
 	_check("\n".join(director.describe_lines()).contains("difficulty"), "describe_lines reports the difficulty")
 	_drop(director)
+	_done()
+
+
+## Reports as rows and reports one by one are the same director, with GameSpice Sim's table or without it.
+func _test_report_rows() -> void:
+	_section("stress: players as rows")
+
+	var rules := _rules()
+	rules.stress_threat_radius = 8.0
+	rules.skill_enabled = true
+	rules.sustain_seconds = 0.2
+	rules.relax_seconds = 0.2
+	rules.relax_distance = 1.0
+	var one := _director(rules, [])
+	var all := _director(rules, [])
+
+	for director: GSNpcDirector in [one, all]:
+		# Nothing placed by chance, so both see the same monsters.
+		director.spawner.spawn(&"zombie", Vector3(3, 0, 1), &"level")
+
+	var names: Array = [&"a", &"b"]
+	var same := true
+
+	for tick in 40:
+		var walked := float(tick) * 0.7
+		var at := PackedVector3Array([Vector3(walked, 0, 1), Vector3(-walked, 2, walked)])
+		var health := PackedFloat64Array([1.0 - float(tick) * 0.02, 0.5])
+
+		if tick == 20:
+			names = [&"b", &"c"]
+
+		if tick == 30:
+			one.forget_player(&"a")
+			all.forget_player(&"a")
+
+		for i in names.size():
+			one.report_player(names[i], at[i], health[i])
+
+		all.report_rows(names, at, health)
+		one.tick(0.05)
+		all.tick(0.05)
+		same = same and one.stress() == all.stress() and one.party_travel() == all.party_travel() \
+				and one._positions() == all._positions() and one.phase() == all.phase()
+
+	_check(same, "report_rows paces as report_player does", "%f against %f" % [all.stress(), one.stress()])
+	_check(all.player_count() == 2 and all.describe_lines() == one.describe_lines(), "and describes the players the same")
+
+	for director: GSNpcDirector in [one, all]:
+		_drop(director)
+
 	_done()

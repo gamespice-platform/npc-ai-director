@@ -34,6 +34,15 @@ var _players: Dictionary = {}
 var _scan_positions: PackedVector3Array = PackedVector3Array()
 var _scan_valid := false
 
+## GameSpice Sim's GSSimDirectorStress: the numbers of [member _players], in its order. While [member _table_live] they
+## are the ones that count and the objects are behind until [method _settle].
+var _table: Object = null
+var _table_live := false
+var _table_tried := false
+## The names of the last [method report_rows], kept to compare by identity, and each one's row in the table.
+var _row_names: Array = []  # perf-lint: allow all compared by identity, as the native Array comes
+var _row_slots := PackedInt32Array()
+
 ## Player id -> GSNpcDirectorSkill. Empty while skill is off.
 var _skills: Dictionary = {}
 
@@ -113,6 +122,8 @@ func set_spawn_points_from_nav(
 ## One player's position and health this tick, called before [method tick]. Health as a fraction, not damage
 ## reports: see [GSNpcDirectorStress]; the damage path a game forgets to report from is the one that matters.
 func report_player(id: StringName, position: Vector3, health_fraction: float) -> void:
+	_end_table()
+
 	if not _players.has(id):
 		_players[id] = GSNpcDirectorStress.make(id)
 
@@ -120,9 +131,79 @@ func report_player(id: StringName, position: Vector3, health_fraction: float) ->
 	(_players[id] as GSNpcDirectorStress).health_fraction = health_fraction
 
 
+## [method report_player] for everybody at once: [param names] (StringNames), where each is, and health as a fraction.
+## Hand the same Array while who is in it stays the same. With GameSpice Sim the estimates then live and advance in one
+## native table; without it this is the same reports one by one.
+func report_rows(names: Array, positions: PackedVector3Array, health: PackedFloat64Array) -> void:  # perf-lint: allow untyped_array compared by identity, as the native Array comes
+	if positions.size() != names.size() or health.size() != names.size():
+		push_error("GSNpcDirector.report_rows: the columns differ in length")
+		return
+
+	if not _table_tried:
+		_table_tried = true
+		_table = ClassDB.instantiate(&"GSSimDirectorStress") if ClassDB.class_exists(&"GSSimDirectorStress") else null
+
+	if _table == null:
+		for i in names.size():
+			report_player(names[i], positions[i], health[i])
+
+		return
+
+	if not _table_live or not is_same(names, _row_names):
+		_start_table(names)
+
+	_table.report(_row_slots, positions, health)
+
+
+## Moves everybody into the table, with a row for each new name.
+func _start_table(names: Array) -> void:  # perf-lint: allow untyped_array as in report_rows
+	_settle()
+
+	for id in names:
+		if not _players.has(id):
+			_players[id] = GSNpcDirectorStress.make(id)
+
+	var rows := PackedFloat64Array()
+	rows.resize(_players.size() * GSNpcDirectorStress.ROW)
+	var slot_of: Dictionary[StringName, int] = {}  # perf-lint: allow alloc only when who is reported changes
+
+	for id in _players:
+		(_players[id] as GSNpcDirectorStress).put_row(rows, slot_of.size() * GSNpcDirectorStress.ROW)
+		slot_of[id] = slot_of.size()
+
+	_row_names = names
+	_row_slots.resize(names.size())
+
+	for i in names.size():
+		_row_slots[i] = slot_of[names[i]]
+
+	_table.take(rows)
+	_table_live = true
+
+
+## Brings the objects up to the table's numbers.
+func _settle() -> void:
+	if not _table_live:
+		return
+
+	var rows: PackedFloat64Array = _table.rows()
+	var at := 0
+
+	for id in _players:
+		(_players[id] as GSNpcDirectorStress).take_row(rows, at)
+		at += GSNpcDirectorStress.ROW
+
+
+## The objects count again, for a caller that reports or forgets one player.
+func _end_table() -> void:
+	_settle()
+	_table_live = false
+
+
 ## Forgets a player who disconnected or is spectating, stress and all: a director must not build a peak for
 ## somebody who left, nor sit in a relax waiting for them to travel.
 func forget_player(id: StringName) -> bool:
+	_end_table()
 	_skills.erase(id)
 	return _players.erase(id)
 
@@ -161,6 +242,9 @@ func party_travel() -> float:
 	if _players.is_empty():
 		return 0.0
 
+	if _table_live:
+		return _table.travel()
+
 	var least := INF
 
 	for id in _players:
@@ -190,6 +274,12 @@ func _distance_to_nearest_player(point: Vector3) -> float:
 ## Gathers the players' positions once for a run of [method _distance_to_nearest_player] calls (one spawn
 ## choice scans every candidate point); [method _end_scan] drops them so a later call sees moved players.
 func _scan_players() -> void:
+	_scan_valid = true
+
+	if _table_live:
+		_scan_positions = _table.positions()
+		return
+
 	_scan_positions.resize(_players.size())
 	var i := 0
 
@@ -197,8 +287,15 @@ func _scan_players() -> void:
 		_scan_positions[i] = (_players[id] as GSNpcDirectorStress).position
 		i += 1
 
-	_scan_valid = true
-
 
 func _end_scan() -> void:
 	_scan_valid = false
+
+
+## Where the players are, in [member _players] order: this scan's, or gathered now.
+func _positions() -> PackedVector3Array:
+	if not _scan_valid:
+		_scan_players()
+		_scan_valid = false
+
+	return _scan_positions
