@@ -4,6 +4,7 @@ addons/gs_npc_ai_director/core/gs_npc_director_difficulty.gd
 addons/gs_npc_ai_director/core/gs_npc_director_flow.gd
 addons/gs_npc_ai_director/core/gs_npc_director_grace.gd
 addons/gs_npc_ai_director/core/gs_npc_director_rules.gd
+addons/gs_npc_ai_director/core/gs_npc_director_sight.gd
 addons/gs_npc_ai_director/core/gs_npc_director_skill.gd
 addons/gs_npc_ai_director/core/gs_npc_director_specials.gd
 addons/gs_npc_ai_director/core/gs_npc_director_stress.gd

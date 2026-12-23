@@ -21,6 +21,17 @@ extends RefCounted
 ## The route, in order, in world space. Empty for a map with no critical path.
 var points: PackedVector3Array = PackedVector3Array()
 
+const NATIVE_CLASS := &"GSSimNpcDirector"
+
+## A subclass overriding one of these is asked point by point.
+const HOOKS: PackedStringArray = ["flow_of", "has_route", "set_route"]
+
+## The process-wide switch: false keeps the route and the director's ranking in script.
+static var native: bool = true
+
+var _sim: Object = null
+var _sim_tried: bool = false
+
 ## Cumulative distance along [member points]. Built with the route, never recomputed.
 var _distance: PackedFloat32Array = PackedFloat32Array()
 
@@ -83,6 +94,55 @@ func flow_of(p: Vector3) -> float:
 			best = _distance[i] + sqrt(length_sq) * t
 
 	return best
+
+
+## [method flow_of] for each of [param at], in one native pass where gs-sim is loaded.
+func flows_of(at: PackedVector3Array) -> PackedFloat64Array:
+	var sim := native_sim()
+
+	if sim != null:
+		return sim.flows(points, at)
+
+	var out := PackedFloat64Array()
+	out.resize(at.size())
+
+	for i in at.size():
+		out[i] = flow_of(at[i])
+
+	return out
+
+
+## The largest [method flow_of] among [param at]; 0 with none.
+func furthest_of(at: PackedVector3Array) -> float:
+	var sim := native_sim()
+
+	if sim != null:
+		return sim.furthest(points, at)
+
+	var furthest := 0.0
+
+	for p in at:
+		furthest = maxf(furthest, flow_of(p))
+
+	return furthest
+
+
+## GameSpice Sim's GSSimNpcDirector, or null without it, with [member native] off or with a hook overridden.
+func native_sim() -> Object:
+	if not native:
+		return null
+
+	if not _sim_tried:
+		_sim_tried = true
+
+		if not GSNativeHooks.overridden(self, GSNpcDirectorFlow, HOOKS, "npc director route"):
+			_sim = make_sim()
+
+	return _sim
+
+
+static func make_sim() -> Object:
+	return ClassDB.instantiate(NATIVE_CLASS) if ClassDB.class_exists(NATIVE_CLASS) else null
 
 
 ## The world position at [param flow] metres along the route.

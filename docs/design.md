@@ -85,6 +85,10 @@ That is deliberately one branch in one function rather than a flag on this class
 | Whether pacing runs at all | `GSNpcDirector.enabled`, for a scripted set piece |
 | What a spawned NPC then does | its brain: GameSpice NPC's, or GameSpice NPC AI's |
 
+## Native ranking
+
+With gs-sim loaded, `GSSimNpcDirector` measures the route and orders the spawn points by score, so one spawn casts sight rays only until a point is hidden. Authored sites, sight and spawning stay in script. `GSNpcDirectorFlow.native = false`, a flow overriding one of its `HOOKS` or a director overriding one of its `SCORE_HOOKS` keeps the scoring in script, with the same choice.
+
 ## A hold-out is a schedule, not a cycle
 
 The stress cycle paces a team that is moving: its relax ends on distance travelled. A team holding a place does not travel, so its relax never ends, and the cycle has nothing to say about when a hold is won. `GSNpcDirectorWaves` is the other half: a fixed schedule of quiet and horde stretches in one of three styles.

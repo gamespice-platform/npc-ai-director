@@ -90,24 +90,17 @@ func set_spawn_points_from_nav(
 	if nav == null or nav.points.is_empty():
 		return 0
 
-	var spacing_sq := minimum_spacing * minimum_spacing
+	var usable := nav.points
 
-	for i in nav.points.size():
-		if filter != null and not filter.passes(nav.area_of(i), nav.flags_of(i)):
-			continue
+	if filter != null:
+		usable = PackedVector3Array()
 
-		var point := nav.points[i]
-		var too_close := false
+		for i in nav.points.size():
+			if filter.passes(nav.area_of(i), nav.flags_of(i)):
+				usable.append(nav.points[i])
 
-		for kept in spawn_points:
-			if kept.distance_squared_to(point) < spacing_sq:
-				too_close = true
-				break
-
-		if too_close:
-			continue
-
-		spawn_points.append(point)
+	var sim := GSNpcDirectorFlow.make_sim() if GSNpcDirectorFlow.native else null
+	spawn_points = sim.thin(usable, minimum_spacing) if sim != null else _thin(usable, minimum_spacing)
 
 	GSLog.info(CHANNEL, "spawn points taken from navigation", {
 		"map": String(nav.map_id),
@@ -117,6 +110,25 @@ func set_spawn_points_from_nav(
 	})
 
 	return spawn_points.size()
+
+
+## [param points] without those nearer than [param spacing] to one already kept.
+static func _thin(points: PackedVector3Array, spacing: float) -> PackedVector3Array:
+	var kept_points := PackedVector3Array()
+	var spacing_sq := spacing * spacing
+
+	for point in points:
+		var too_close := false
+
+		for kept in kept_points:
+			if kept.distance_squared_to(point) < spacing_sq:
+				too_close = true
+				break
+
+		if not too_close:
+			kept_points.append(point)
+
+	return kept_points
 
 
 ## One player's position and health this tick, called before [method tick]. Health as a fraction, not damage

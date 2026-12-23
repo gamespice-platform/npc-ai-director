@@ -106,6 +106,15 @@ var _threats := PackedInt32Array()
 var _counts_for: GSNpcSpawner = null
 var _spawner_counts: bool = false
 
+## Overriding one of these keeps [method choose_spawn_point] scoring in script.
+const SCORE_HOOKS: PackedStringArray = ["_spawn_score", "_distance_to_nearest_player", "_best_scored"]
+
+var _rank_sim: Object = null
+var _rank_tried: bool = false
+## [method _party_flow] for one spawn choice's scan, while [member _party_known].
+var _scan_party: float = 0.0
+var _party_known: bool = false
+
 var wave_count: int = 0
 var spawn_count: int = 0
 var refused_placements: int = 0
@@ -543,40 +552,79 @@ func choose_spawn_point() -> GSResult:
 		and float(_behind_spawns) < float(maxi(_total_spawns, 1)) * rules.behind_fraction
 	)
 
-	var best := Vector3.ZERO
-	var best_score := -INF
-	var found := false
-	var best_site: Variant = null
 	var use_sites := not _sites.is_empty() and _sites.size() == spawn_points.size()
 
 	_scan_players()
-
-	for index in spawn_points.size():
-		var point := spawn_points[index]
-		var site: Variant = _sites[index] if use_sites else null
-		var score := _spawn_score(point, site, use_sites, allow_behind, ahead_of)
-
-		if score > best_score:
-			best_score = score
-			best = point
-			best_site = site
-			found = true
-
+	_scan_party = _party_flow()
+	_party_known = true
+	var ranker := _ranker() if not use_sites else null
+	var found := (
+		_first_hidden(ranker, allow_behind, ahead_of) if ranker != null
+		else _best_scored(use_sites, allow_behind, ahead_of)
+	)
+	_party_known = false
 	_end_scan()
 
-	if not found:
+	if found < 0:
 		return GSResult.fail(
 			GSError.CODE_STATE,
 			"No spawn point is far enough, near enough and out of sight.",
 			"%d considered" % spawn_points.size()
 		)
 
+	var best := spawn_points[found]
+
 	# Asked again of the winner alone, exactly as [method _spawn_score] asked it.
 	if flow != null and flow.has_route() and flow.flow_of(best) < _party_flow():
 		_behind_spawns += 1
 
-	last_site = best_site
+	last_site = _sites[found] if use_sites else null
 	return GSResult.success(best)
+
+
+## The index of the point [method _spawn_score] likes best, the first among equals, or -1.
+func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
+	var best := -1
+	var best_score := -INF
+
+	for index in spawn_points.size():
+		var site: Variant = _sites[index] if use_sites else null  # perf-lint: allow untyped_var a site is duck-typed
+		var score := _spawn_score(spawn_points[index], site, use_sites, allow_behind, ahead_of)
+
+		if score > best_score:
+			best_score = score
+			best = index
+
+	return best
+
+
+## [method _best_scored] without sites: gs-sim orders the points by score, so sight is asked only until one is hidden.
+func _first_hidden(ranker: Object, allow_behind: bool, ahead_of: float) -> int:
+	var want := PackedFloat64Array([  # perf-lint: allow alloc one per spawn choice
+		rules.spawn_min_distance, rules.spawn_max_distance, _scan_party, ahead_of, 1.0 if allow_behind else 0.0,
+	])
+	var route := flow.points if flow != null else PackedVector3Array()
+	var ranked: PackedInt32Array = ranker.rank(route, spawn_points, _scan_positions, want)
+
+	for index in ranked:
+		if not rules.spawn_out_of_sight or not _is_visible_to_any_player(spawn_points[index]):
+			return index
+
+	return -1
+
+
+## What ranks the points natively, or null: gs-sim missing or off, or this director's or its flow's scoring overridden.
+func _ranker() -> Object:
+	if not GSNpcDirectorFlow.native or (flow != null and flow.native_sim() == null):
+		return null
+
+	if not _rank_tried:
+		_rank_tried = true
+
+		if not GSNativeHooks.overridden(self, GSNpcDirector, SCORE_HOOKS, "npc director spawn choice"):
+			_rank_sim = GSNpcDirectorFlow.make_sim()
+
+	return _rank_sim
 
 
 ## How much [method choose_spawn_point] wants [param point] (higher is better), or -INF where
@@ -610,7 +658,8 @@ func _spawn_score(point: Vector3, site: Variant, use_sites: bool, allow_behind: 
 
 	if flow != null and flow.has_route():
 		var point_flow := flow.flow_of(point)
-		if point_flow < _party_flow() and not allow_behind:
+		var party := _scan_party if _party_known else _party_flow()
+		if point_flow < party and not allow_behind:
 			return -INF
 
 		# Closest to the preferred flow position wins. A director that simply took
@@ -634,60 +683,16 @@ func _party_flow() -> float:
 	if flow == null or not flow.has_route() or _players.is_empty():
 		return 0.0
 
-	var furthest := 0.0
-
-	for position in _positions():
-		furthest = maxf(furthest, flow.flow_of(position))
-
-	return furthest
+	return flow.furthest_of(_positions())
 
 
 func _wanted_flow() -> float:
 	return _party_flow() + rules.spawn_ahead
 
 
-## Whether any player has line of sight to [param point].
-##
-## Uses the spawner's world, and answers "no" when there is no physics world — for
-## [GSNpcSenses]' reason: refusing every spawn in a scene that is not in a viewport
-## would make a headless suite unable to place anything, and a suite that cannot place
-## anything tests nothing.
+## Whether any player has line of sight to [param point]; see [method GSNpcDirectorSight.any_sees].
 func _is_visible_to_any_player(point: Vector3) -> bool:
-	if spawner == null:
-		return false
-
-	# Asked of the viewport rather than of the spawner. A [GSNpcSpawner] is a plain
-	# [Node] and has no `get_world_3d` — the obvious call does not exist, and written as
-	# a duck-typed one it does not even compile, because GDScript cannot infer the type
-	# of what a `has_method` branch returns.
-	var viewport := spawner.get_viewport()
-
-	if viewport == null:
-		return false
-
-	var world := viewport.world_3d
-
-	if world == null:
-		return false
-
-	var space: PhysicsDirectSpaceState3D = world.direct_space_state
-
-	if space == null:
-		return false
-
-	for position in _positions():
-		# Raised to about eye height at both ends. A ray between two points on the floor
-		# is blocked by every kerb and doorstep, so a floor-to-floor test reports that
-		# nothing is ever visible and the out-of-sight rule stops meaning anything.
-		var from := position + Vector3.UP * 1.6
-		var to := point + Vector3.UP * 1.6
-
-		var query := PhysicsRayQueryParameters3D.create(from, to)
-
-		if space.intersect_ray(query).is_empty():
-			return true
-
-	return false
+	return spawner != null and GSNpcDirectorSight.any_sees(spawner.get_viewport(), _positions(), point)
 
 
 # --- Reclaiming ------------------------------------------------------------------
@@ -703,12 +708,19 @@ func _reclaim_behind() -> void:
 
 	var behind_of := _party_flow() - rules.spawn_max_distance
 
-	for npc in spawner.all_npcs():
-		if npc.owner_id != &"director" or npc.has_target():
-			continue
+	var ids := PackedInt64Array()
+	var at := PackedVector3Array()
 
-		if flow.flow_of(npc.position()) < behind_of:
-			spawner.remove(npc.instance_id, GSNpcSpawner.REASON_RECLAIMED)
+	for npc in spawner.all_npcs():
+		if npc.owner_id == &"director" and not npc.has_target():
+			ids.append(npc.instance_id)
+			at.append(npc.position())
+
+	var flows := flow.flows_of(at)
+
+	for i in ids.size():
+		if flows[i] < behind_of:
+			spawner.remove(ids[i], GSNpcSpawner.REASON_RECLAIMED)
 
 
 # --- Reporting -------------------------------------------------------------------
