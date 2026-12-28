@@ -2,7 +2,6 @@
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 addons/gs_npc_ai_director/core/gs_npc_director_flow.gd::long_block	3
 addons/gs_npc_ai_director/core/gs_npc_director_rules.gd::long_block	12
-addons/gs_npc_ai_director/core/gs_npc_director_stress.gd::long_block	5
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::banner	3
 addons/gs_npc_ai_director/gs_npc_ai_director_plugin.gd::long_block	1
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::banner	6

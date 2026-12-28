@@ -5,6 +5,8 @@ extends RefCounted
 
 # 1 before this file; 2 GSNpcDirectorWaves; 3 skill, difficulty, specials budget; 4 GSWaveSet, GSWaveSpec,
 # GSNpcDirectorWaves.from_profile (needs gs-core API level 17); 5 GSNpcDirector.report_rows (one native table);
-# 6 GSNpcDirectorFlow.flows_of, furthest_of and native (route and spawn ranking in gs-sim GSSimNpcDirector).
-const LEVEL := 6
-const OLDEST := 1
+# 6 GSNpcDirectorFlow.flows_of, furthest_of and native (route and spawn ranking in gs-sim GSSimNpcDirector);
+# 7 the director runs in gs-sim (GSSimDirectorStress, GSSimNpcDirector); GSNpcDirectorStress, GSNpcDirectorSkill,
+# GSNpcDirectorSight and GSNpcDirectorFlow.native are gone.
+const LEVEL := 7
+const OLDEST := 7

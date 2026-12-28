@@ -28,23 +28,19 @@ var last_site: Variant = null
 ## Score, in metres of preference, that one unit of a site's [code]weight[/code] above 1 is worth.
 const SITE_WEIGHT_METRES := 10.0
 
-## Player id -> GSNpcDirectorStress.
-var _players: Dictionary = {}
+## Player id -> the player's slot in [member _table], in slot order.
+var _players: Dictionary[StringName, int] = {}
 ## The players' positions for one spawn choice's scan of the candidate points; see [method _scan_players].
 var _scan_positions: PackedVector3Array = PackedVector3Array()
 var _scan_valid := false
 
-## GameSpice Sim's GSSimDirectorStress: the numbers of [member _players], in its order. While [member _table_live] they
-## are the ones that count and the objects are behind until [method _settle].
+## GameSpice Sim's GSSimDirectorStress: every player's position, health, stress, travel and skill record.
+## Null without gs-sim, and then the director has no players and does nothing.
 var _table: Object = null
-var _table_live := false
-var _table_tried := false
-## The names of the last [method report_rows], kept to compare by identity, and each one's row in the table.
+var _table_asked := false
+## The names of the last [method report_rows], kept to compare by identity, and each one's slot.
 var _row_names: Array = []  # perf-lint: allow all compared by identity, as the native Array comes
 var _row_slots := PackedInt32Array()
-
-## Player id -> GSNpcDirectorSkill. Empty while skill is off.
-var _skills: Dictionary = {}
 
 
 ## Takes authored sites (duck-typed objects or Dictionaries, so no GameSpice Spawn dependency; a GSSpawnPointDef fits) with
@@ -99,8 +95,13 @@ func set_spawn_points_from_nav(
 			if filter.passes(nav.area_of(i), nav.flags_of(i)):
 				usable.append(nav.points[i])
 
-	var sim := GSNpcDirectorFlow.make_sim() if GSNpcDirectorFlow.native else null
-	spawn_points = sim.thin(usable, minimum_spacing) if sim != null else _thin(usable, minimum_spacing)
+	var sim := GSNpcDirectorFlow.make_sim()
+
+	if sim == null:
+		push_error("GSNpcDirector: spawn points from navigation need GameSpice Sim's %s" % GSNpcDirectorFlow.NATIVE_CLASS)
+		return 0
+
+	spawn_points = sim.thin(usable, minimum_spacing)
 
 	GSLog.info(CHANNEL, "spawn points taken from navigation", {
 		"map": String(nav.map_id),
@@ -112,135 +113,93 @@ func set_spawn_points_from_nav(
 	return spawn_points.size()
 
 
-## [param points] without those nearer than [param spacing] to one already kept.
-static func _thin(points: PackedVector3Array, spacing: float) -> PackedVector3Array:
-	var kept_points := PackedVector3Array()
-	var spacing_sq := spacing * spacing
+## GameSpice Sim's player table, made on first use; null, and said once, without it.
+func _player_table() -> Object:
+	if not _table_asked:
+		_table_asked = true
 
-	for point in points:
-		var too_close := false
+		if ClassDB.class_exists(&"GSSimDirectorStress"):
+			_table = ClassDB.instantiate(&"GSSimDirectorStress")
+		else:
+			push_error("GSNpcDirector needs GameSpice Sim's GSSimDirectorStress: nobody is directed")
 
-		for kept in kept_points:
-			if kept.distance_squared_to(point) < spacing_sq:
-				too_close = true
-				break
+	return _table
 
-		if not too_close:
-			kept_points.append(point)
 
-	return kept_points
+## The slot of [param id], given one if it is new.
+func _join(id: StringName) -> int:
+	if not _players.has(id):
+		_players[id] = int(_table.join())
+
+	return _players[id]
 
 
 ## One player's position and health this tick, called before [method tick]. Health as a fraction, not damage
-## reports: see [GSNpcDirectorStress]; the damage path a game forgets to report from is the one that matters.
+## reports: what lowers it is the loss, and the damage path a game forgets to report from is the one that matters.
 func report_player(id: StringName, position: Vector3, health_fraction: float) -> void:
-	_end_table()
+	if _player_table() == null:
+		return
 
-	if not _players.has(id):
-		_players[id] = GSNpcDirectorStress.make(id)
-
-	(_players[id] as GSNpcDirectorStress).position = position
-	(_players[id] as GSNpcDirectorStress).health_fraction = health_fraction
+	_table.report_one(_join(id), position, health_fraction)
 
 
 ## [method report_player] for everybody at once: [param names] (StringNames), where each is, and health as a fraction.
-## Hand the same Array while who is in it stays the same. With GameSpice Sim the estimates then live and advance in one
-## native table; without it this is the same reports one by one.
+## Hand the same Array while who is in it stays the same: the slots are looked up only for a new one.
 func report_rows(names: Array, positions: PackedVector3Array, health: PackedFloat64Array) -> void:  # perf-lint: allow untyped_array compared by identity, as the native Array comes
 	if positions.size() != names.size() or health.size() != names.size():
 		push_error("GSNpcDirector.report_rows: the columns differ in length")
 		return
 
-	if not _table_tried:
-		_table_tried = true
-		_table = ClassDB.instantiate(&"GSSimDirectorStress") if ClassDB.class_exists(&"GSSimDirectorStress") else null
-
-	if _table == null:
-		for i in names.size():
-			report_player(names[i], positions[i], health[i])
-
+	if _player_table() == null:
 		return
 
-	if not _table_live or not is_same(names, _row_names):
-		_start_table(names)
+	if not is_same(names, _row_names):
+		_row_names = names
+		_row_slots.resize(names.size())
+
+		for i in names.size():
+			_row_slots[i] = _join(names[i])
 
 	_table.report(_row_slots, positions, health)
-
-
-## Moves everybody into the table, with a row for each new name.
-func _start_table(names: Array) -> void:  # perf-lint: allow untyped_array as in report_rows
-	_settle()
-
-	for id in names:
-		if not _players.has(id):
-			_players[id] = GSNpcDirectorStress.make(id)
-
-	var rows := PackedFloat64Array()
-	rows.resize(_players.size() * GSNpcDirectorStress.ROW)
-	var slot_of: Dictionary[StringName, int] = {}  # perf-lint: allow alloc only when who is reported changes
-
-	for id in _players:
-		(_players[id] as GSNpcDirectorStress).put_row(rows, slot_of.size() * GSNpcDirectorStress.ROW)
-		slot_of[id] = slot_of.size()
-
-	_row_names = names
-	_row_slots.resize(names.size())
-
-	for i in names.size():
-		_row_slots[i] = slot_of[names[i]]
-
-	_table.take(rows)
-	_table_live = true
-
-
-## Brings the objects up to the table's numbers.
-func _settle() -> void:
-	if not _table_live:
-		return
-
-	var rows: PackedFloat64Array = _table.rows()
-	var at := 0
-
-	for id in _players:
-		(_players[id] as GSNpcDirectorStress).take_row(rows, at)
-		at += GSNpcDirectorStress.ROW
-
-
-## The objects count again, for a caller that reports or forgets one player.
-func _end_table() -> void:
-	_settle()
-	_table_live = false
 
 
 ## Forgets a player who disconnected or is spectating, stress and all: a director must not build a peak for
 ## somebody who left, nor sit in a relax waiting for them to travel.
 func forget_player(id: StringName) -> bool:
-	_end_table()
-	_skills.erase(id)
-	return _players.erase(id)
+	if not _players.has(id):
+		return false
+
+	var slot: int = _players[id]
+	_table.leave(slot)
+	_players.erase(id)
+
+	for other in _players:
+		if _players[other] > slot:
+			_players[other] -= 1
+
+	_row_names = []
+	_row_slots.clear()
+	return true
 
 
-## A player died. Feeds the skill estimate; no effect while skill is off.
+## A reported player died. Feeds the skill estimate; no effect while skill is off, or for a player never reported.
 func report_death(id: StringName) -> void:
-	_skill_of(id).add_death()
+	_note(id, 0)
 
 
 ## A player revived a teammate. Feeds the skill estimate.
 func report_revive(id: StringName) -> void:
-	_skill_of(id).add_revive()
+	_note(id, 1)
 
 
 ## A player killed an enemy. Feeds the skill estimate (weighted 0 by default).
 func report_kill(id: StringName) -> void:
-	_skill_of(id).add_kill()
+	_note(id, 2)
 
 
-## The skill record of a player, made on first use.
-func _skill_of(id: StringName) -> GSNpcDirectorSkill:
-	if not _skills.has(id):
-		_skills[id] = GSNpcDirectorSkill.new()
-
-	return _skills[id]
+func _note(id: StringName, deed: int) -> void:
+	if _players.has(id):
+		_table.note(_players[id], deed)
 
 
 func player_count() -> int:
@@ -251,18 +210,7 @@ func player_count() -> int:
 ## scouting ahead while the rest hold a door has not moved the party, and ending the relax then drops a wave on three
 ## people standing still.
 func party_travel() -> float:
-	if _players.is_empty():
-		return 0.0
-
-	if _table_live:
-		return _table.travel()
-
-	var least := INF
-
-	for id in _players:
-		least = minf(least, (_players[id] as GSNpcDirectorStress).travelled)
-
-	return least
+	return 0.0 if _players.is_empty() else float(_table.travel())
 
 
 ## Distance from [param point] to the closest player; INF with none. Squared distances over the positions
@@ -288,16 +236,7 @@ func _distance_to_nearest_player(point: Vector3) -> float:
 func _scan_players() -> void:
 	_scan_valid = true
 
-	if _table_live:
-		_scan_positions = _table.positions()
-		return
-
-	_scan_positions.resize(_players.size())
-	var i := 0
-
-	for id in _players:
-		_scan_positions[i] = (_players[id] as GSNpcDirectorStress).position
-		i += 1
+	_scan_positions = PackedVector3Array() if _players.is_empty() else _table.positions()
 
 
 func _end_scan() -> void:

@@ -43,7 +43,7 @@ extends GSConfig
 
 @export_group("Pacing")
 
-## How much stress ends the build-up, 0 to 1. See [GSNpcDirectorStress].
+## How much stress ends the build-up, 0 to 1. See [method GSNpcDirector.stress].
 @export_range(0.0, 1.0, 0.01) var peak_stress: float = 0.75
 
 ## Seconds the peak is held once it is reached.
@@ -253,6 +253,14 @@ func validate() -> GSResult:
 		)
 
 	return GSResult.success(null)
+
+
+## The skill rules as GameSpice Sim's GSSimDirectorStress takes them.
+func skill_column() -> PackedFloat64Array:
+	return PackedFloat64Array([
+		skill_sample_seconds, skill_death_weight, skill_revive_weight, skill_kill_weight, skill_reference_load,
+		skill_min, skill_max, skill_smoothing, skill_warmup_seconds,
+	])
 
 
 func describe_summary() -> String:

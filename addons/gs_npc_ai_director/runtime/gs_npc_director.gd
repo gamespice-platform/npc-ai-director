@@ -8,7 +8,7 @@ extends "gs_npc_director_inputs.gd"
 ## [b]Four phases and one number.[/b] BUILD_UP raises the population until the players
 ## are having a hard time; SUSTAIN holds it there briefly; FADE lets it fall; RELAX
 ## leaves them alone until they have both breathed and moved. The number is
-## [GSNpcDirectorStress], and it is what makes this a director rather than a spawn
+## [method stress], and it is what makes this a director rather than a spawn
 ## timer: a team that is struggling gets a moment to recover and a team that is coasting
 ## gets something to do, from the same rules, with no difficulty setting.
 ##
@@ -96,21 +96,25 @@ var _last_reclaim_at: float = -1000.0
 var _behind_spawns: int = 0
 var _total_spawns: int = 0
 
-
 var _specials := GSNpcDirectorSpecials.new()
 
-## The players' positions and threat counts for [method _count_threats].
-var _threat_at := PackedVector3Array()
+## How many live NPCs are near each player, in [member _players] order; see [method _count_threats].
 var _threats := PackedInt32Array()
-## The spawner [member _spawner_counts] was read from, and whether it has [code]count_near_each[/code] (gs-npc API 10).
-var _counts_for: GSNpcSpawner = null
-var _spawner_counts: bool = false
 
 ## Overriding one of these keeps [method choose_spawn_point] scoring in script.
-const SCORE_HOOKS: PackedStringArray = ["_spawn_score", "_distance_to_nearest_player", "_best_scored"]
+const SCORE_HOOKS: PackedStringArray = [
+	"_spawn_score", "_distance_to_nearest_player", "_best_scored", "_is_visible_to_any_player",
+]
 
-var _rank_sim: Object = null
-var _rank_tried: bool = false
+## Numbers per player in GSSimDirectorStress's rows: position, health, stress, travelled, and what the last tick saw.
+const STRESS_ROW := 12
+
+## GameSpice Sim's GSSimNpcDirector, asked for once.
+var _sim: Object = null
+var _sim_asked: bool = false
+var _scoring_asked: bool = false
+var _scoring_overridden: bool = false
+
 ## [method _party_flow] for one spawn choice's scan, while [member _party_known].
 var _scan_party: float = 0.0
 var _party_known: bool = false
@@ -190,10 +194,10 @@ func _ready() -> void:
 
 ## The multiplier on one player's share of the peak: 1.0 while skill is off or unknown.
 func skill_multiplier(id: StringName) -> float:
-	if rules == null or not rules.skill_enabled or not _skills.has(id):
+	if rules == null or not rules.skill_enabled or not _players.has(id):
 		return 1.0
 
-	return (_skills[id] as GSNpcDirectorSkill).multiplier(rules)
+	return _table.multiplier(_players[id], rules.skill_column())
 
 
 ## Enemy accuracy multiplier for the host to apply; 1.0 while difficulty is off.
@@ -246,69 +250,26 @@ func tick(delta: float) -> void:
 
 
 func _advance_stress(delta: float) -> void:
-	var counted := _count_threats()
-
-	if _table_live:
-		if not counted:
-			_threats.clear()
-
-			if rules.stress_threat_radius > 0.0:
-				for position in _positions():
-					_threats.append(spawner.npcs_near(position, rules.stress_threat_radius).size())
-
-		_table.advance(delta, rules.stress_per_damage, rules.stress_per_threat, rules.stress_decay, _threats)
+	if _players.is_empty():
 		return
 
-	var i := 0
-
-	for id in _players:
-		var player: GSNpcDirectorStress = _players[id]
-		var threats := 0
-
-		if counted:
-			threats = _threats[i]
-		elif rules.stress_threat_radius > 0.0:
-			threats = spawner.npcs_near(player.position, rules.stress_threat_radius).size()
-
-		player.advance(rules, player.position, player.health_fraction, threats, delta)
-		i += 1
+	_count_threats()
+	_table.advance(delta, rules.stress_per_damage, rules.stress_per_threat, rules.stress_decay, _threats)
 
 
-## Fills [member _threats] with the live NPCs within the threat radius of each player, in [member _players] order,
-## in one spawner pass (gs-npc API 10's [code]count_near_each[/code], native with gs-sim). False when the radius is off
-## or the spawner is older: [method _advance_stress] then asks [code]npcs_near[/code] per player, the same counts.
-func _count_threats() -> bool:
+## Fills [member _threats] with the live NPCs within the threat radius of each player, in one spawner pass.
+## Empty, which counts as none for everybody, with the radius off.
+func _count_threats() -> void:
 	if rules.stress_threat_radius <= 0.0 or _players.is_empty():
-		return false
+		_threats.clear()
+		return
 
-	if _counts_for != spawner:
-		_counts_for = spawner
-		_spawner_counts = spawner.has_method(&"count_near_each")  # perf-lint: allow dynamic_call once per spawner; gs-npc before API 10 lacks it
-
-	if not _spawner_counts:
-		return false
-
-	_threat_at = _positions()
-	_threats = spawner.call(&"count_near_each", _threat_at, rules.stress_threat_radius)  # perf-lint: allow dynamic_call one per tick; a typed call fails to parse on gs-npc before API 10
-	return _threats.size() == _players.size()
+	_threats = spawner.count_near_each(_positions(), rules.stress_threat_radius)
 
 
 func _advance_skill(delta: float) -> void:
-	if not rules.skill_enabled:
-		return
-
-	var losses := PackedFloat64Array()
-
-	if _table_live:
-		losses = _table.losses()
-
-	var i := 0
-
-	for id in _players:
-		var skill := _skill_of(id)
-		skill.add_damage(losses[i] if _table_live else (_players[id] as GSNpcDirectorStress).last_loss)
-		skill.advance(rules, delta)
-		i += 1
+	if rules.skill_enabled and not _players.is_empty():
+		_table.advance_skill(delta, rules.skill_column())
 
 
 ## The party's stress: the worst player's, or the average.
@@ -316,18 +277,7 @@ func stress() -> float:
 	if _players.is_empty():
 		return 0.0
 
-	if _table_live:
-		return _table.stress(rules.stress_from_worst_player)
-
-	var worst := 0.0
-	var total := 0.0
-
-	for id in _players:
-		var value := (_players[id] as GSNpcDirectorStress).value
-		worst = maxf(worst, value)
-		total += value
-
-	return worst if rules.stress_from_worst_player else total / float(_players.size())
+	return _table.stress(rules.stress_from_worst_player)
 
 
 func _advance_phase() -> void:
@@ -370,11 +320,8 @@ func _go_to(to: Phase) -> void:
 		# The travel counters start now, or the relax ends on distance the party covered
 		# during the fight — which is most of it, and the relax would be over before it
 		# began.
-		if _table_live:
+		if _table != null:
 			_table.reset_travel()
-		else:
-			for id in _players:
-				(_players[id] as GSNpcDirectorStress).reset_travel()
 
 	phase_changed.emit(from, to)
 
@@ -440,13 +387,10 @@ func _skilled_population() -> float:
 			if rules.fade_seconds > 0.0 else 1.0
 		)
 
-	var total := 0.0
+	if _players.is_empty():
+		return 0.0
 
-	for id in _players:
-		var peak := rules.peak_per_player * skill_multiplier(id)
-		total += lerpf(peak, relax, t)
-
-	return total
+	return _table.skilled_total(rules.skill_column(), rules.peak_per_player, relax, t)
 
 
 func _spawn_toward_target() -> void:
@@ -557,10 +501,9 @@ func choose_spawn_point() -> GSResult:
 	_scan_players()
 	_scan_party = _party_flow()
 	_party_known = true
-	var ranker := _ranker() if not use_sites else null
 	var found := (
-		_first_hidden(ranker, allow_behind, ahead_of) if ranker != null
-		else _best_scored(use_sites, allow_behind, ahead_of)
+		_best_scored(use_sites, allow_behind, ahead_of) if _is_scoring_overridden()
+		else _best_native(use_sites, allow_behind, ahead_of)
 	)
 	_party_known = false
 	_end_scan()
@@ -583,6 +526,7 @@ func choose_spawn_point() -> GSResult:
 
 
 ## The index of the point [method _spawn_score] likes best, the first among equals, or -1.
+## Runs only for a director or a flow that overrides a hook; everybody else gets [method _best_native].
 func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
 	var best := -1
 	var best_score := -INF
@@ -598,33 +542,71 @@ func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
 	return best
 
 
-## [method _best_scored] without sites: gs-sim orders the points by score, so sight is asked only until one is hidden.
-func _first_hidden(ranker: Object, allow_behind: bool, ahead_of: float) -> int:
+## The same choice in one native call: distances, route, sites and sight rays.
+func _best_native(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
+	var sim := _native()
+
+	if sim == null:
+		return -1
+
 	var want := PackedFloat64Array([  # perf-lint: allow alloc one per spawn choice
-		rules.spawn_min_distance, rules.spawn_max_distance, _scan_party, ahead_of, 1.0 if allow_behind else 0.0,
+		rules.spawn_min_distance, rules.spawn_max_distance, _scan_party, ahead_of,
+		1.0 if allow_behind else 0.0, 1.0 if rules.spawn_out_of_sight else 0.0,
 	])
 	var route := flow.points if flow != null else PackedVector3Array()
-	var ranked: PackedInt32Array = ranker.rank(route, spawn_points, _scan_positions, want)
-
-	for index in ranked:
-		if not rules.spawn_out_of_sight or not _is_visible_to_any_player(spawn_points[index]):
-			return index
-
-	return -1
+	return sim.choose(route, spawn_points, _scan_positions, want, _site_columns() if use_sites else [], _world())
 
 
-## What ranks the points natively, or null: gs-sim missing or off, or this director's or its flow's scoring overridden.
-func _ranker() -> Object:
-	if not GSNpcDirectorFlow.native or (flow != null and flow.native_sim() == null):
-		return null
+## The authored sites as GameSpice Sim reads them. Whether a site may be used now stays a rule of ours: it asks the
+## game's own callables.
+func _site_columns() -> Array:  # perf-lint: allow untyped_array one column of each kind
+	var allowed := PackedByteArray()
+	var least := PackedFloat64Array()
+	var most := PackedFloat64Array()
+	var sight := PackedByteArray()
+	var weight := PackedFloat64Array()
 
-	if not _rank_tried:
-		_rank_tried = true
+	for site in _sites:
+		allowed.append(1 if _site_allows(site) else 0)
+		least.append(float(_site_get(site, "min_player_distance", 0.0)))
+		most.append(float(_site_get(site, "max_player_distance", 0.0)))
+		weight.append(float(_site_get(site, "weight", 1.0)))
 
-		if not GSNativeHooks.overridden(self, GSNpcDirector, SCORE_HOOKS, "npc director spawn choice"):
-			_rank_sim = GSNpcDirectorFlow.make_sim()
+		match String(_site_get(site, "sight", "any")):
+			"any":
+				sight.append(0)
+			"visible_to_players":
+				sight.append(2)
+			_:
+				sight.append(1)
 
-	return _rank_sim
+	return [allowed, least, most, sight, weight]
+
+
+## Whether this director or its flow overrides something the native choice would skip.
+func _is_scoring_overridden() -> bool:
+	if not _scoring_asked:
+		_scoring_asked = true
+		_scoring_overridden = GSNativeHooks.overridden(self, GSNpcDirector, SCORE_HOOKS, "npc director spawn choice")
+
+	return _scoring_overridden or _is_flow_overridden()
+
+
+func _is_flow_overridden() -> bool:
+	return flow != null and _native() != null and flow.native_sim() == null
+
+
+func _native() -> Object:
+	if not _sim_asked:
+		_sim_asked = true
+		_sim = GSNpcDirectorFlow.make_sim()
+
+	return _sim
+
+
+func _world() -> World3D:
+	var viewport := spawner.get_viewport() if spawner != null else null
+	return viewport.world_3d if viewport != null else null
 
 
 ## How much [method choose_spawn_point] wants [param point] (higher is better), or -INF where
@@ -690,9 +672,10 @@ func _wanted_flow() -> float:
 	return _party_flow() + rules.spawn_ahead
 
 
-## Whether any player has line of sight to [param point]; see [method GSNpcDirectorSight.any_sees].
+## Whether any player has a clear line from eye height to somebody standing at [param point].
 func _is_visible_to_any_player(point: Vector3) -> bool:
-	return spawner != null and GSNpcDirectorSight.any_sees(spawner.get_viewport(), _positions(), point)
+	var sim := _native()
+	return sim != null and sim.sees(_world(), _positions(), point)
 
 
 # --- Reclaiming ------------------------------------------------------------------
@@ -703,24 +686,25 @@ func _is_visible_to_any_player(point: Vector3) -> bool:
 ## waiting in the room the party is about to walk into, which is the wave that was the
 ## whole point. GameSpice NPC's own reclaim is the distance-based safety net underneath this.
 func _reclaim_behind() -> void:
-	if flow == null or not flow.has_route() or _players.is_empty():
+	var sim := _native()
+
+	if sim == null or flow == null or not flow.has_route() or _players.is_empty():
 		return
 
 	var behind_of := _party_flow() - rules.spawn_max_distance
 
-	var ids := PackedInt64Array()
-	var at := PackedVector3Array()
+	if not _is_flow_overridden():
+		for id in sim.left_behind(spawner, flow.points, behind_of):
+			spawner.remove(id, GSNpcSpawner.REASON_RECLAIMED)
 
-	for npc in spawner.all_npcs():
-		if npc.owner_id == &"director" and not npc.has_target():
-			ids.append(npc.instance_id)
-			at.append(npc.position())
+		return
 
-	var flows := flow.flows_of(at)
+	var idle: Array = sim.idle(spawner)  # perf-lint: allow untyped_array ids and places, one call per reclaim
+	var flows := flow.flows_of(idle[1])
 
-	for i in ids.size():
+	for i in flows.size():
 		if flows[i] < behind_of:
-			spawner.remove(ids[i], GSNpcSpawner.REASON_RECLAIMED)
+			spawner.remove(idle[0][i], GSNpcSpawner.REASON_RECLAIMED)
 
 
 # --- Reporting -------------------------------------------------------------------
@@ -774,12 +758,12 @@ func describe_lines() -> PackedStringArray:
 			_specials.budget, _specials.spawned, _specials.denied
 		])
 
-	_settle()
+	var rows: PackedFloat64Array = _table.rows() if not _players.is_empty() else PackedFloat64Array()
 
 	for id in _players:
-		var player: GSNpcDirectorStress = _players[id]
+		var at := _players[id] * STRESS_ROW
 		out.append("  %-16s stress %.2f  health %.0f%%  travelled %.0f m%s" % [
-			String(id), player.value, player.health_fraction * 100.0, player.travelled,
+			String(id), rows[at + 4], rows[at + 3] * 100.0, rows[at + 5],
 			"  skill x%.2f" % skill_multiplier(id) if rules.skill_enabled else ""
 		])
 

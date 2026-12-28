@@ -12,7 +12,7 @@ extends "res://examples/selftest/director_waves.gd"
 ## face, and a reclaim that deletes the ambush the party is walking into. All four are
 ## here, driven by a stress figure fed the way a real game would feed it.
 
-const CHECKS := 100
+const CHECKS := 98
 
 ## Sections entered against sections that ran to their last line, and against this. A
 ## runtime error inside a section aborts that function and nothing says so; a section that
@@ -126,41 +126,41 @@ func _test_stress() -> void:
 	_section("stress")
 
 	var rules := _rules()
-	var player := GSNpcDirectorStress.make(&"alice")
+	var player := _stress_table()
 
-	player.advance(rules, Vector3.ZERO, 1.0, 0, 0.1)
-	_check(player.value == 0.0, "a player nothing is happening to has none")
+	_feel(player, rules, Vector3.ZERO, 1.0, 0)
+	_check(_value(player) == 0.0, "a player nothing is happening to has none")
 
-	player.advance(rules, Vector3.ZERO, 0.6, 0, 0.1)
-	_check(player.value > 0.4, "losing health raises it", "%.2f" % player.value)
+	_feel(player, rules, Vector3.ZERO, 0.6, 0)
+	_check(_value(player) > 0.4, "losing health raises it", "%.2f" % _value(player))
 
-	var after_damage := player.value
+	var after_damage := _value(player)
 
 	for i in 60:
-		player.advance(rules, Vector3.ZERO, 0.6, 0, 0.1)
+		_feel(player, rules, Vector3.ZERO, 0.6, 0)
 
-	_check(player.value < after_damage, "and it decays with nothing happening",
-		"%.2f from %.2f" % [player.value, after_damage])
+	_check(_value(player) < after_damage, "and it decays with nothing happening",
+		"%.2f from %.2f" % [_value(player), after_damage])
 
-	var surrounded := GSNpcDirectorStress.make(&"bob")
-	surrounded.advance(rules, Vector3.ZERO, 1.0, 0, 0.1)
+	var surrounded := _stress_table()
+	_feel(surrounded, rules, Vector3.ZERO, 1.0, 0)
 
 	for i in 100:
-		surrounded.advance(rules, Vector3.ZERO, 1.0, 8, 0.1)
+		_feel(surrounded, rules, Vector3.ZERO, 1.0, 8)
 
 	_check(
-		surrounded.value > 0.1,
+		_value(surrounded) > 0.1,
 		"and being surrounded raises it before anything has hit you",
-		"%.2f; without this a director waits for the first bite" % surrounded.value
+		"%.2f; without this a director waits for the first bite" % _value(surrounded)
 	)
 
-	var falling := GSNpcDirectorStress.make(&"carol")
-	falling.advance(rules, Vector3.ZERO, 1.0, 0, 0.1)
-	falling.advance(rules, Vector3(0, -80, 0), 1.0, 0, 0.1)
+	var falling := _stress_table()
+	_feel(falling, rules, Vector3.ZERO, 1.0, 0)
+	_feel(falling, rules, Vector3(0, -80, 0), 1.0, 0)
 	_check(
-		falling.travelled < 1.0,
+		_travelled(falling) < 1.0,
 		"and falling down a shaft is not progress",
-		"%.1f m; the relax must not end because somebody fell" % falling.travelled
+		"%.1f m; the relax must not end because somebody fell" % _travelled(falling)
 	)
 	_done()
 
@@ -169,22 +169,43 @@ func _test_stress_seeding() -> void:
 	_section("stress: joining late")
 
 	var rules := _rules()
-	var joiner := GSNpcDirectorStress.make(&"late")
+	var joiner := _stress_table()
 
 	# First tick at half health: a player who joined hurt, or one the director had not
 	# been told about. Without seeding on the first tick this registers half a health
 	# bar of damage and the director opens with a peak.
-	joiner.advance(rules, Vector3.ZERO, 0.5, 0, 0.1)
+	_feel(joiner, rules, Vector3.ZERO, 0.5, 0)
 
 	_check(
-		joiner.value == 0.0,
+		_value(joiner) == 0.0,
 		"a player who arrives already hurt is not counted as having just been hurt",
-		"%.2f; the game would attack them the instant they connect" % joiner.value
+		"%.2f; the game would attack them the instant they connect" % _value(joiner)
 	)
 
-	joiner.advance(rules, Vector3.ZERO, 0.3, 0, 0.1)
-	_check(joiner.value > 0.0, "but damage after that counts normally")
+	_feel(joiner, rules, Vector3.ZERO, 0.3, 0)
+	_check(_value(joiner) > 0.0, "but damage after that counts normally")
 	_done()
+
+
+## One player's stress record in GameSpice Sim, joined and untouched.
+func _stress_table() -> Object:
+	var table: Object = ClassDB.instantiate(&"GSSimDirectorStress")
+	table.join()
+	return table
+
+
+## One tenth of a second of [param table]'s player at [param at] with [param threats] NPCs near.
+func _feel(table: Object, rules: GSNpcDirectorRules, at: Vector3, health: float, threats: int) -> void:
+	table.report_one(0, at, health)
+	table.advance(0.1, rules.stress_per_damage, rules.stress_per_threat, rules.stress_decay, PackedInt32Array([threats]))
+
+
+func _value(table: Object) -> float:
+	return table.rows()[4]
+
+
+func _travelled(table: Object) -> float:
+	return table.rows()[5]
 
 
 func _test_flow() -> void:
@@ -476,7 +497,7 @@ func _test_spawn_points_from_nav() -> void:
 
 
 ## The threat count stress reads: one spawner pass (gs-npc count_near_each) gives every player the npcs_near count the
-## per-player scan gives, in the order stress walks them; an older spawner keeps the per-player scan.
+## per-player scan gives, in the order stress walks them.
 func _test_threat_count() -> void:
 	_section("stress: threat count")
 
@@ -492,17 +513,14 @@ func _test_threat_count() -> void:
 	director.report_player(&"b", Vector3(16, 0, 0), 1.0)
 	director.report_player(&"c", Vector3(-100, 0, 0), 1.0)
 
-	_check(director._count_threats(), "a spawner with count_near_each counts every player in one pass")
+	director._count_threats()
 
 	var want := PackedInt32Array()
-	for id in director._players:
-		want.append(spawner.npcs_near((director._players[id] as GSNpcDirectorStress).position, 8.0).size())
+	for at in director._positions():
+		want.append(spawner.npcs_near(at, 8.0).size())
 
 	_check(director._threats == want and want[0] > 0 and want[2] == 0, "and each count is npcs_near's, in stress order",
 		"%s against %s" % [director._threats, want])
-
-	director._spawner_counts = false
-	_check(not director._count_threats(), "a spawner without it leaves stress on the per-player scan")
 
 	director.queue_free()
 	spawner.queue_free()

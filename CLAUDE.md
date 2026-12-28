@@ -24,9 +24,7 @@ ln -s ../../gs-npc/addons/gs_npc addons/gs_npc
 
 | Path | What |
 | --- | --- |
-| `addons/gs_npc_ai_director/core/gs_npc_director_stress.gd` | `GSNpcDirectorStress`: the estimate of what the players are experiencing |
 | `addons/gs_npc_ai_director/core/gs_npc_director_flow.gd` | `GSNpcDirectorFlow`: the map's critical path as a distance along a line |
-| `addons/gs_npc_ai_director/core/gs_npc_director_sight.gd` | `GSNpcDirectorSight`: whether any player could see a spawn point |
 | `addons/gs_npc_ai_director/core/gs_npc_director_grace.gd` | `GSNpcDirectorGrace`: a start-of-round countdown; set as `director.grace`, the director spawns nothing while it runs |
 | `addons/gs_npc_ai_director/core/gs_npc_director_rules.gd` | `GSNpcDirectorRules`: every number, a `GSConfig` |
 | `addons/gs_npc_ai_director/core/gs_npc_director_waves.gd` | `GSNpcDirectorWaves`: a hold-out's schedule (waves, days and nights, a clock) |
@@ -34,7 +32,7 @@ ln -s ../../gs-npc/addons/gs_npc addons/gs_npc
 | `addons/gs_npc_ai_director/core/gs_wave_set.gd` | `GSWaveSet`: a `waves` profile (kind `waves`, `cfg/game/<game>/waves/<id>.yml`) resolved to a `GSWaveSpec` per wave; ranges, `last`, difficulty, validation, the `wave_resolved` hook, the per-map `progress` signal ([waves](docs/waves.md)) |
 | `addons/gs_npc_ai_director/tools/waves_check.gd` | the headless validator for every wave set of a game |
 | `cfg/addons/gs_npc_ai_director/waves/hold.yml` | the neutral default set a game `extends` |
-| `addons/gs_npc_ai_director/gs_npc_ai_director_api.gd` | the API level (`GSAddonApi`): 6 since the native spawn ranking |
+| `addons/gs_npc_ai_director/gs_npc_ai_director_api.gd` | the API level (`GSAddonApi`): 7 since the director's tick runs in gs-sim, which it needs |
 | `addons/gs_npc_ai_director/runtime/gs_npc_director.gd` | `GSNpcDirector`: the phase cycle, placement, reclaiming |
 | `addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd` | Its parent part: spawn points and sites (`set_sites`, `set_spawn_points_from_nav`), player reports and skill records |
 | `examples/director_selftest.tscn` | the suite; non-zero on failure |
@@ -50,7 +48,7 @@ The suite turns the out-of-sight rule off (`spawn_out_of_sight = false`), and sa
 
 ## Rules that bite
 
-- Pacing is driven by `GSNpcDirectorStress`, never a timer. [design](docs/design.md#driven-by-stress-not-a-timer)
+- Pacing is driven by the stress estimate (gs-sim's `GSSimDirectorStress`), never a timer. [design](docs/design.md#driven-by-stress-not-a-timer)
 - Damage is derived from the reported health fraction; stress is seeded on the first tick; `stress_from_worst_player` is on by default on purpose. [design](docs/design.md#stress)
 - The relax ends on time **and** the least-travelled player's horizontal distance. [design](docs/design.md#the-relax-needs-both-a-clock-and-a-distance)
 - "Ahead" is a position along `GSNpcDirectorFlow`, projected onto the nearest segment; no route degrades, it does not refuse. [design](docs/design.md#flow-where-ahead-is)

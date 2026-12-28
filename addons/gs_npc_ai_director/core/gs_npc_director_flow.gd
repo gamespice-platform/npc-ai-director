@@ -26,11 +26,12 @@ const NATIVE_CLASS := &"GSSimNpcDirector"
 ## A subclass overriding one of these is asked point by point.
 const HOOKS: PackedStringArray = ["flow_of", "has_route", "set_route"]
 
-## The process-wide switch: false keeps the route and the director's ranking in script.
-static var native: bool = true
-
 var _sim: Object = null
 var _sim_tried: bool = false
+## For [method flow_of] itself, which an override may still call through super.
+var _route_sim: Object = null
+
+static var _missing_said: bool = false
 
 ## Cumulative distance along [member points]. Built with the route, never recomputed.
 var _distance: PackedFloat32Array = PackedFloat32Array()
@@ -73,30 +74,13 @@ func flow_of(p: Vector3) -> float:
 	if not has_route():
 		return 0.0
 
-	var best := 0.0
-	var best_sq := INF
+	if _route_sim == null:
+		_route_sim = make_sim()
 
-	for i in range(points.size() - 1):
-		var a := points[i]
-		var b := points[i + 1]
-		var segment := b - a
-		var length_sq := segment.length_squared()
-
-		if length_sq < 0.0001:
-			continue
-
-		var t := clampf((p - a).dot(segment) / length_sq, 0.0, 1.0)
-		var closest := a + segment * t
-		var d_sq := p.distance_squared_to(closest)
-
-		if d_sq < best_sq:
-			best_sq = d_sq
-			best = _distance[i] + sqrt(length_sq) * t
-
-	return best
+	return _route_sim.flows(points, PackedVector3Array([p]))[0] if _route_sim != null else 0.0
 
 
-## [method flow_of] for each of [param at], in one native pass where gs-sim is loaded.
+## [method flow_of] for each of [param at], in one native pass, or one by one for a subclass with its own [constant HOOKS].
 func flows_of(at: PackedVector3Array) -> PackedFloat64Array:
 	var sim := native_sim()
 
@@ -127,11 +111,8 @@ func furthest_of(at: PackedVector3Array) -> float:
 	return furthest
 
 
-## GameSpice Sim's GSSimNpcDirector, or null without it, with [member native] off or with a hook overridden.
+## GameSpice Sim's GSSimNpcDirector, or null without it or with a hook overridden.
 func native_sim() -> Object:
-	if not native:
-		return null
-
 	if not _sim_tried:
 		_sim_tried = true
 
@@ -141,8 +122,16 @@ func native_sim() -> Object:
 	return _sim
 
 
+## GameSpice Sim's kernel; null, and said once, without it.
 static func make_sim() -> Object:
-	return ClassDB.instantiate(NATIVE_CLASS) if ClassDB.class_exists(NATIVE_CLASS) else null
+	if ClassDB.class_exists(NATIVE_CLASS):
+		return ClassDB.instantiate(NATIVE_CLASS)
+
+	if not _missing_said:
+		_missing_said = true
+		push_error("GSNpcDirector needs GameSpice Sim's %s" % NATIVE_CLASS)
+
+	return null
 
 
 ## The world position at [param flow] metres along the route.

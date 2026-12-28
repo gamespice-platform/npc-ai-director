@@ -2,7 +2,6 @@
 # Baselines only shrink: scripts/<gate> --update lowers or drops entries and refuses to add.
 addons/gs_npc_ai_director/core/gs_npc_director_flow.gd::describe::untyped_array	1
 addons/gs_npc_ai_director/core/gs_npc_director_grace.gd::describe::untyped_array	1
-addons/gs_npc_ai_director/core/gs_npc_director_stress.gd::describe::untyped_array	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::describe::untyped_array	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::from_profile::untyped_array	1
 addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::<members>::untyped_array	2

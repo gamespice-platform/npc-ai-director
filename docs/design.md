@@ -6,7 +6,7 @@ Why the director is shaped the way it is, and why the obvious alternative is wro
 
 **A director driven by a timer gives every player the same game whether they are winning or losing.** The co-operative survival shooters' insight was to drive it from an estimate of what the players are *experiencing* instead: a team that is struggling gets a moment to recover and a team that is coasting gets something to do, from the same rules, with no difficulty setting.
 
-That estimate is `GSNpcDirectorStress`, and the four phases are what it moves between:
+That estimate is `GSNpcDirector.stress()` (gs-sim's `GSSimDirectorStress` keeps it per player), and the four phases are what it moves between:
 
 | Phase | |
 | --- | --- |
@@ -81,13 +81,13 @@ That is deliberately one branch in one function rather than a flag on this class
 | Every number the director has an opinion about | `GSNpcDirectorRules`, layered like every `GSConfig` |
 | What may be spawned, and in what proportion | `GSNpcDirector.population` |
 | Where "ahead" is | `GSNpcDirectorFlow`, from the map's critical path |
-| What the players are experiencing | `report_player(id, position, health_fraction)`, or `report_rows(names, positions, health)` for everybody at once (one native table with gs-sim) |
+| What the players are experiencing | `report_player(id, position, health_fraction)`, or `report_rows(names, positions, health)` for everybody at once (one native table) |
 | Whether pacing runs at all | `GSNpcDirector.enabled`, for a scripted set piece |
 | What a spawned NPC then does | its brain: GameSpice NPC's, or GameSpice NPC AI's |
 
 ## Native ranking
 
-With gs-sim loaded, `GSSimNpcDirector` measures the route and orders the spawn points by score, so one spawn casts sight rays only until a point is hidden. Authored sites, sight and spawning stay in script. `GSNpcDirectorFlow.native = false`, a flow overriding one of its `HOOKS` or a director overriding one of its `SCORE_HOOKS` keeps the scoring in script, with the same choice.
+gs-sim is required: `GSSimNpcDirector` measures the route, orders the spawn points by score (authored sites included), casts sight rays only until a point fits, and names the NPCs left behind; `GSSimDirectorStress` keeps stress, travel and skill for every player. Without the library the director says so once and nobody is directed. Whether a site may be used now stays in script, because it asks the game's own callables. A flow overriding one of its `HOOKS` or a director overriding one of its `SCORE_HOOKS` keeps the spawn choice in script.
 
 ## A hold-out is a schedule, not a cycle
 
@@ -115,4 +115,4 @@ The stress cycle paces a team that is moving: its relax ends on distance travell
 
 ## Optional adaptation (all off by default)
 
-Three groups in `GSNpcDirectorRules`, each with an `_enabled` switch that leaves behaviour untouched while false. **Skill** (`GSNpcDirectorSkill`): per player, events (health lost, `report_death`, `report_revive`, `report_kill`) fold every `skill_sample_seconds` into a smoothed multiplier within `skill_min`..`skill_max`, blended in over `skill_warmup_seconds` from 1.0, and applied to that player's share of `peak_per_player` in SUSTAIN and FADE. **Difficulty**: a preset name or numeric dial becomes `enemy_accuracy_multiplier()` and `enemy_damage_multiplier()`. **Specials**: `special_kinds` spend a budget that refills one per `special_cooldown_seconds` up to `special_budget_cap`, with `special_max_alive` as a second limit; a denied special becomes the next ordinary kind in the population list.
+Three groups in `GSNpcDirectorRules`, each with an `_enabled` switch that leaves behaviour untouched while false. **Skill** (kept in gs-sim's `GSSimDirectorStress`): per player, events (health lost, `report_death`, `report_revive`, `report_kill`) fold every `skill_sample_seconds` into a smoothed multiplier within `skill_min`..`skill_max`, blended in over `skill_warmup_seconds` from 1.0, and applied to that player's share of `peak_per_player` in SUSTAIN and FADE. **Difficulty**: a preset name or numeric dial becomes `enemy_accuracy_multiplier()` and `enemy_damage_multiplier()`. **Specials**: `special_kinds` spend a budget that refills one per `special_cooldown_seconds` up to `special_budget_cap`, with `special_max_alive` as a second limit; a denied special becomes the next ordinary kind in the population list.
