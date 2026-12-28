@@ -77,7 +77,7 @@ func flow_of(p: Vector3) -> float:
 	if _route_sim == null:
 		_route_sim = make_sim()
 
-	return _route_sim.flows(points, PackedVector3Array([p]))[0] if _route_sim != null else 0.0
+	return _route_sim.flow(points, p) if _route_sim != null else 0.0
 
 
 ## [method flow_of] for each of [param at], in one native pass, or one by one for a subclass with its own [constant HOOKS].

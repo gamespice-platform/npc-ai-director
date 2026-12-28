@@ -87,7 +87,7 @@ That is deliberately one branch in one function rather than a flag on this class
 
 ## Native ranking
 
-gs-sim is required: `GSSimNpcDirector` measures the route, orders the spawn points by score (authored sites included), casts sight rays only until a point fits, and names the NPCs left behind; `GSSimDirectorStress` keeps stress, travel and skill for every player. Without the library the director says so once and nobody is directed. Whether a site may be used now stays in script, because it asks the game's own callables. A flow overriding one of its `HOOKS` or a director overriding one of its `SCORE_HOOKS` keeps the spawn choice in script.
+gs-sim is required: `GSSimNpcDirector` measures the route, orders the spawn points by score (authored sites included), casts sight rays only until a point fits, and names the NPCs left behind; `GSSimDirectorStress` keeps stress, travel and skill for every player. Without the library the director says so once and nobody is directed. Whether a site may be used now is decided there too, asking the game's own `site_alive_fn` and `site_filter`. A flow overriding one of its `HOOKS` or a director overriding a scoring method (`_spawn_score`, `_distance_to_nearest_player`, `_best_scored`, `_is_visible_to_any_player`) keeps the spawn choice in script.
 
 ## A hold-out is a schedule, not a cycle
 

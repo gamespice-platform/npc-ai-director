@@ -255,14 +255,6 @@ func validate() -> GSResult:
 	return GSResult.success(null)
 
 
-## The skill rules as GameSpice Sim's GSSimDirectorStress takes them.
-func skill_column() -> PackedFloat64Array:
-	return PackedFloat64Array([
-		skill_sample_seconds, skill_death_weight, skill_revive_weight, skill_kill_weight, skill_reference_load,
-		skill_min, skill_max, skill_smoothing, skill_warmup_seconds,
-	])
-
-
 func describe_summary() -> String:
 	return "peak %.0f/player at %.0f%% stress, %.0fs sustain, %.0fs fade, %.0fs relax" % [
 		peak_per_player, peak_stress * 100.0, sustain_seconds, fade_seconds, relax_seconds

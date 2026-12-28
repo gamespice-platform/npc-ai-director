@@ -101,19 +101,11 @@ var _specials := GSNpcDirectorSpecials.new()
 ## How many live NPCs are near each player, in [member _players] order; see [method _count_threats].
 var _threats := PackedInt32Array()
 
-## Overriding one of these keeps [method choose_spawn_point] scoring in script.
-const SCORE_HOOKS: PackedStringArray = [
-	"_spawn_score", "_distance_to_nearest_player", "_best_scored", "_is_visible_to_any_player",
-]
-
 ## Numbers per player in GSSimDirectorStress's rows: position, health, stress, travelled, and what the last tick saw.
 const STRESS_ROW := 12
 
-## GameSpice Sim's GSSimNpcDirector, asked for once.
-var _sim: Object = null
-var _sim_asked: bool = false
-var _scoring_asked: bool = false
-var _scoring_overridden: bool = false
+## GameSpice Sim's GSSimNpcDirector.
+var _sim: Object = GSNpcDirectorFlow.make_sim()
 
 ## [method _party_flow] for one spawn choice's scan, while [member _party_known].
 var _scan_party: float = 0.0
@@ -126,34 +118,9 @@ var refused_placements: int = 0
 
 ## Whether [param site] is allowed in the current phase and by its cap and filter.
 ## Distance and sight are the caller's, because sight costs a raycast.
+# native-twin: GSSimNpcDirector.allows
 func _site_allows(site: Variant) -> bool:
-	if not bool(_site_get(site, "enabled", true)):
-		return false
-
-	if float(_site_get(site, "weight", 1.0)) <= 0.0:
-		return false
-
-	var phases: Variant = _site_get(site, "phases", [])
-
-	if phases is Array and not (phases as Array).is_empty():
-		var current := String(Phase.keys()[_phase]).to_lower()
-		var listed := false
-
-		for phase_name in phases:
-			listed = listed or String(phase_name).to_lower() == current
-
-		if not listed:
-			return false
-
-	var cap := int(_site_get(site, "max_alive", 0))
-
-	if cap > 0 and site_alive_fn.is_valid() and int(site_alive_fn.call(site)) >= cap:
-		return false
-
-	if site_filter.is_valid():
-		return bool(site_filter.call(site, _site_get(site, "position", Vector3.ZERO)))
-
-	return true
+	return _sim != null and _sim.allows(self, site)
 
 
 func _ready() -> void:
@@ -197,7 +164,7 @@ func skill_multiplier(id: StringName) -> float:
 	if rules == null or not rules.skill_enabled or not _players.has(id):
 		return 1.0
 
-	return _table.multiplier(_players[id], rules.skill_column())
+	return _table.multiplier(_players[id], rules)
 
 
 ## Enemy accuracy multiplier for the host to apply; 1.0 while difficulty is off.
@@ -269,7 +236,7 @@ func _count_threats() -> void:
 
 func _advance_skill(delta: float) -> void:
 	if rules.skill_enabled and not _players.is_empty():
-		_table.advance_skill(delta, rules.skill_column())
+		_table.advance_skill(delta, rules)
 
 
 ## The party's stress: the worst player's, or the average.
@@ -390,7 +357,7 @@ func _skilled_population() -> float:
 	if _players.is_empty():
 		return 0.0
 
-	return _table.skilled_total(rules.skill_column(), rules.peak_per_player, relax, t)
+	return _table.skilled_total(rules, rules.peak_per_player, relax, t)
 
 
 func _spawn_toward_target() -> void:
@@ -543,70 +510,20 @@ func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
 
 
 ## The same choice in one native call: distances, route, sites and sight rays.
+# native-twin: GSSimNpcDirector.choose_for
 func _best_native(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
-	var sim := _native()
-
-	if sim == null:
-		return -1
-
-	var want := PackedFloat64Array([  # perf-lint: allow alloc one per spawn choice
-		rules.spawn_min_distance, rules.spawn_max_distance, _scan_party, ahead_of,
-		1.0 if allow_behind else 0.0, 1.0 if rules.spawn_out_of_sight else 0.0,
-	])
-	var route := flow.points if flow != null else PackedVector3Array()
-	return sim.choose(route, spawn_points, _scan_positions, want, _site_columns() if use_sites else [], _world())
-
-
-## The authored sites as GameSpice Sim reads them. Whether a site may be used now stays a rule of ours: it asks the
-## game's own callables.
-func _site_columns() -> Array:  # perf-lint: allow untyped_array one column of each kind
-	var allowed := PackedByteArray()
-	var least := PackedFloat64Array()
-	var most := PackedFloat64Array()
-	var sight := PackedByteArray()
-	var weight := PackedFloat64Array()
-
-	for site in _sites:
-		allowed.append(1 if _site_allows(site) else 0)
-		least.append(float(_site_get(site, "min_player_distance", 0.0)))
-		most.append(float(_site_get(site, "max_player_distance", 0.0)))
-		weight.append(float(_site_get(site, "weight", 1.0)))
-
-		match String(_site_get(site, "sight", "any")):
-			"any":
-				sight.append(0)
-			"visible_to_players":
-				sight.append(2)
-			_:
-				sight.append(1)
-
-	return [allowed, least, most, sight, weight]
+	return -1 if _sim == null else _sim.choose_for(self, use_sites, allow_behind, ahead_of)
 
 
 ## Whether this director or its flow overrides something the native choice would skip.
+# native-twin: GSSimNpcDirector.scoring_overridden
 func _is_scoring_overridden() -> bool:
-	if not _scoring_asked:
-		_scoring_asked = true
-		_scoring_overridden = GSNativeHooks.overridden(self, GSNpcDirector, SCORE_HOOKS, "npc director spawn choice")
-
-	return _scoring_overridden or _is_flow_overridden()
+	return _sim != null and _sim.scoring_overridden(self)
 
 
+# native-twin: GSSimNpcDirector.flow_overridden
 func _is_flow_overridden() -> bool:
-	return flow != null and _native() != null and flow.native_sim() == null
-
-
-func _native() -> Object:
-	if not _sim_asked:
-		_sim_asked = true
-		_sim = GSNpcDirectorFlow.make_sim()
-
-	return _sim
-
-
-func _world() -> World3D:
-	var viewport := spawner.get_viewport() if spawner != null else null
-	return viewport.world_3d if viewport != null else null
+	return _sim != null and _sim.flow_overridden(flow)
 
 
 ## How much [method choose_spawn_point] wants [param point] (higher is better), or -INF where
@@ -673,9 +590,9 @@ func _wanted_flow() -> float:
 
 
 ## Whether any player has a clear line from eye height to somebody standing at [param point].
+# native-twin: GSSimNpcDirector.sees_from
 func _is_visible_to_any_player(point: Vector3) -> bool:
-	var sim := _native()
-	return sim != null and sim.sees(_world(), _positions(), point)
+	return _sim != null and _sim.sees_from(spawner, _positions(), point)
 
 
 # --- Reclaiming ------------------------------------------------------------------
@@ -686,7 +603,7 @@ func _is_visible_to_any_player(point: Vector3) -> bool:
 ## waiting in the room the party is about to walk into, which is the wave that was the
 ## whole point. GameSpice NPC's own reclaim is the distance-based safety net underneath this.
 func _reclaim_behind() -> void:
-	var sim := _native()
+	var sim := _sim
 
 	if sim == null or flow == null or not flow.has_route() or _players.is_empty():
 		return

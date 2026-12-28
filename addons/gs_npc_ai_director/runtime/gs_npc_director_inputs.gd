@@ -36,8 +36,7 @@ var _scan_valid := false
 
 ## GameSpice Sim's GSSimDirectorStress: every player's position, health, stress, travel and skill record.
 ## Null without gs-sim, and then the director has no players and does nothing.
-var _table: Object = null
-var _table_asked := false
+var _table: Object = _make_table()
 ## The names of the last [method report_rows], kept to compare by identity, and each one's slot.
 var _row_names: Array = []  # perf-lint: allow all compared by identity, as the native Array comes
 var _row_slots := PackedInt32Array()
@@ -114,30 +113,24 @@ func set_spawn_points_from_nav(
 
 
 ## GameSpice Sim's player table, made on first use; null, and said once, without it.
-func _player_table() -> Object:
-	if not _table_asked:
-		_table_asked = true
+static func _make_table() -> Object:
+	if ClassDB.class_exists(&"GSSimDirectorStress"):
+		return ClassDB.instantiate(&"GSSimDirectorStress")
 
-		if ClassDB.class_exists(&"GSSimDirectorStress"):
-			_table = ClassDB.instantiate(&"GSSimDirectorStress")
-		else:
-			push_error("GSNpcDirector needs GameSpice Sim's GSSimDirectorStress: nobody is directed")
-
-	return _table
+	push_error("GSNpcDirector needs GameSpice Sim's GSSimDirectorStress: nobody is directed")
+	return null
 
 
 ## The slot of [param id], given one if it is new.
+# native-twin: GSSimDirectorStress.join_id
 func _join(id: StringName) -> int:
-	if not _players.has(id):
-		_players[id] = int(_table.join())
-
-	return _players[id]
+	return _table.join_id(_players, id)
 
 
 ## One player's position and health this tick, called before [method tick]. Health as a fraction, not damage
 ## reports: what lowers it is the loss, and the damage path a game forgets to report from is the one that matters.
 func report_player(id: StringName, position: Vector3, health_fraction: float) -> void:
-	if _player_table() == null:
+	if _table == null:
 		return
 
 	_table.report_one(_join(id), position, health_fraction)
@@ -150,36 +143,22 @@ func report_rows(names: Array, positions: PackedVector3Array, health: PackedFloa
 		push_error("GSNpcDirector.report_rows: the columns differ in length")
 		return
 
-	if _player_table() == null:
+	if _table == null:
 		return
 
-	if not is_same(names, _row_names):
+	if not is_same(names, _row_names) or _row_slots.size() != names.size():
 		_row_names = names
-		_row_slots.resize(names.size())
-
-		for i in names.size():
-			_row_slots[i] = _join(names[i])
+		_row_slots = _table.join_rows(_players, names)
 
 	_table.report(_row_slots, positions, health)
 
 
 ## Forgets a player who disconnected or is spectating, stress and all: a director must not build a peak for
 ## somebody who left, nor sit in a relax waiting for them to travel.
+# native-twin: GSSimDirectorStress.forget
 func forget_player(id: StringName) -> bool:
-	if not _players.has(id):
-		return false
-
-	var slot: int = _players[id]
-	_table.leave(slot)
-	_players.erase(id)
-
-	for other in _players:
-		if _players[other] > slot:
-			_players[other] -= 1
-
-	_row_names = []
 	_row_slots.clear()
-	return true
+	return _table != null and _table.forget(_players, id)
 
 
 ## A reported player died. Feeds the skill estimate; no effect while skill is off, or for a player never reported.
@@ -197,9 +176,10 @@ func report_kill(id: StringName) -> void:
 	_note(id, 2)
 
 
+# native-twin: GSSimDirectorStress.note_id
 func _note(id: StringName, deed: int) -> void:
-	if _players.has(id):
-		_table.note(_players[id], deed)
+	if _table != null:
+		_table.note_id(_players, id, deed)
 
 
 func player_count() -> int:
