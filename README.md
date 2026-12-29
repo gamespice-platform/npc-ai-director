@@ -4,6 +4,12 @@ Decides how many enemies are alive and where new ones appear, based on how hard 
 
 Part of the [**GameSpice**](https://gamespice.net) collection: modular, MIT-licensed building blocks for games on the GameSpice platform (only the TMC website back end is closed). It is MIT, built with Claude Code, and has headless self-tests you run with Godot (see Test below). It is also in use: the games in [Zee's Games](https://zeesgames.com) are built on GameSpice addons like this one and run on live servers, so the director has been through real play.
 
+## In game
+
+A horde in [Zombie Zone](https://github.com/zees-games/game-zombie-zone), where this addon paces the enemies.
+
+![A zombie horde in Zombie Zone](https://raw.githubusercontent.com/zees-games/game-zombie-zone/main/docs/screenshots/horde.png)
+
 ## How it works
 
 The director loops through four phases:
