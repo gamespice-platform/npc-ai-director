@@ -513,7 +513,7 @@ func _test_threat_count() -> void:
 	director.report_player(&"b", Vector3(16, 0, 0), 1.0)
 	director.report_player(&"c", Vector3(-100, 0, 0), 1.0)
 
-	director._count_threats()
+	director._sim.count_threats(director)
 
 	var want := PackedInt32Array()
 	for at in director._positions():

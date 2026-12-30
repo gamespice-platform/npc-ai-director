@@ -212,15 +212,11 @@ func _distance_to_nearest_player(point: Vector3) -> float:
 
 
 ## Gathers the players' positions once for a run of [method _distance_to_nearest_player] calls (one spawn
-## choice scans every candidate point); [method _end_scan] drops them so a later call sees moved players.
+## choice scans every candidate point); the choice drops them, so a later call sees moved players.
 func _scan_players() -> void:
 	_scan_valid = true
 
 	_scan_positions = PackedVector3Array() if _players.is_empty() else _table.positions()
-
-
-func _end_scan() -> void:
-	_scan_valid = false
 
 
 ## Where the players are, in [member _players] order: this scan's, or gathered now.

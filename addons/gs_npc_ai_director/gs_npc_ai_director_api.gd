@@ -7,6 +7,8 @@ extends RefCounted
 # GSNpcDirectorWaves.from_profile (needs gs-core API level 17); 5 GSNpcDirector.report_rows (one native table);
 # 6 GSNpcDirectorFlow.flows_of, furthest_of and native (route and spawn ranking in gs-sim GSSimNpcDirector);
 # 7 the director runs in gs-sim (GSSimDirectorStress, GSSimNpcDirector); GSNpcDirectorStress, GSNpcDirectorSkill,
-# GSNpcDirectorSight and GSNpcDirectorFlow.native are gone.
-const LEVEL := 7
-const OLDEST := 7
+# GSNpcDirectorSight and GSNpcDirectorFlow.native are gone;
+
+# 8 the whole tick is GSSimNpcDirector.tick (needs gs-sim API 390); GSNpcDirectorSpecials.advance, allows and spend are gone.
+const LEVEL := 8
+const OLDEST := 8

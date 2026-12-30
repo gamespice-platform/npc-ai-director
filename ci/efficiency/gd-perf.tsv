@@ -54,12 +54,8 @@ addons/gs_npc_ai_director/core/gs_wave_spec.gd::<members>::untyped_array	4
 addons/gs_npc_ai_director/core/gs_wave_spec.gd::to_dictionary::untyped_array	1
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_go_to::alloc	1
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_go_to::string_build	1
-addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_is_visible_to_any_player::alloc	1
-addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_is_visible_to_any_player::singleton_lookup	1
-addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_site_allows::alloc	1
-addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_site_allows::dynamic_call	2
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::choose_spawn_point::string_build	1
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::describe::untyped_array	1
-addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd::<members>::untyped_array	3
+addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd::<members>::untyped_array	1
 addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd::set_sites::alloc	1
 addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd::set_sites::untyped_array	2

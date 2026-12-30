@@ -98,7 +98,7 @@ var _total_spawns: int = 0
 
 var _specials := GSNpcDirectorSpecials.new()
 
-## How many live NPCs are near each player, in [member _players] order; see [method _count_threats].
+## How many live NPCs are near each player, in [member _players] order.
 var _threats := PackedInt32Array()
 
 ## Numbers per player in GSSimDirectorStress's rows: position, health, stress, travelled, and what the last tick saw.
@@ -184,59 +184,10 @@ func special_budget() -> float:
 
 # --- The tick -----------------------------------------------------------------
 
+## One simulated tick: stress, pacing, spawning and reclaiming. gs-sim's own ticks run it without coming here.
+# native-twin: GSSimNpcDirector.tick
 func tick(delta: float) -> void:
-	if spawner == null or not enabled:
-		return
-
-	if grace != null and grace.is_active():
-		return
-
-	_now += delta
-
-	_advance_stress(delta)
-	_advance_skill(delta)
-	_advance_phase()
-
-	if rules.specials_enabled:
-		_specials.advance(rules, delta)
-
-	if _now - _last_spawn_at >= rules.spawn_interval:
-		_last_spawn_at = _now
-		_spawn_toward_target()
-
-	# No `> 0.0` guard on the interval.
-	#
-	# Zero means "every tick" here, exactly as it does for `spawn_interval` and for
-	# `GSNpcLimits.spawn_interval` — and the first version of this line read it as
-	# "never", so a game that turned the wait off got a director that never reclaimed
-	# anything. Two settings named the same way meaning opposite things at zero is the
-	# kind of difference nobody reads twice.
-	if _now - _last_reclaim_at >= rules.reclaim_interval:
-		_last_reclaim_at = _now
-		_reclaim_behind()
-
-
-func _advance_stress(delta: float) -> void:
-	if _players.is_empty():
-		return
-
-	_count_threats()
-	_table.advance(delta, rules.stress_per_damage, rules.stress_per_threat, rules.stress_decay, _threats)
-
-
-## Fills [member _threats] with the live NPCs within the threat radius of each player, in one spawner pass.
-## Empty, which counts as none for everybody, with the radius off.
-func _count_threats() -> void:
-	if rules.stress_threat_radius <= 0.0 or _players.is_empty():
-		_threats.clear()
-		return
-
-	_threats = spawner.count_near_each(_positions(), rules.stress_threat_radius)
-
-
-func _advance_skill(delta: float) -> void:
-	if rules.skill_enabled and not _players.is_empty():
-		_table.advance_skill(delta, rules)
+	if _sim != null: _sim.tick(self, delta)
 
 
 ## The party's stress: the worst player's, or the average.
@@ -245,37 +196,6 @@ func stress() -> float:
 		return 0.0
 
 	return _table.stress(rules.stress_from_worst_player)
-
-
-func _advance_phase() -> void:
-	var elapsed := _now - _phase_started
-
-	match _phase:
-		Phase.BUILD_UP:
-			if stress() >= rules.peak_stress:
-				_go_to(Phase.SUSTAIN)
-
-		Phase.SUSTAIN:
-			if elapsed >= rules.sustain_seconds:
-				_go_to(Phase.FADE)
-
-		Phase.FADE:
-			if elapsed >= rules.fade_seconds:
-				_go_to(Phase.RELAX)
-
-		Phase.RELAX:
-			# Both, and this is the pair that makes a relax work. Time alone lets a team
-			# that has stopped to argue about a door be attacked on schedule; distance
-			# alone lets a team that is sprinting be attacked every few seconds.
-			var rested := elapsed >= rules.relax_seconds
-			var moved := party_travel() >= rules.relax_distance
-
-			if rested and moved:
-				_go_to(Phase.BUILD_UP)
-			elif rules.relax_break_stress > 0.0 and stress() >= rules.relax_break_stress:
-				# Something has gone wrong that the director did not cause. Left alone
-				# the pacing would keep spawning into a fight that is already happening.
-				_go_to(Phase.SUSTAIN)
 
 
 func _go_to(to: Phase) -> void:
@@ -309,147 +229,18 @@ func phase_name() -> String:
 
 # --- How many ------------------------------------------------------------------
 
-## How many enemies the director wants alive right now.
-##
-## FADE interpolates rather than dropping, which is the whole difference between a wave
-## breaking and a wave being deleted: the population it produces is the population that
-## is already alive, walking away or being killed, and the director simply stops
-## replacing it.
+## How many enemies the director wants alive right now. FADE interpolates rather than dropping: the wave already alive
+## walks away or is killed, and the director simply stops replacing it.
+# native-twin: GSSimNpcDirector.target
 func target_population() -> int:
-	var players := maxf(float(_players.size()), 1.0)
-	var per_player := rules.build_up_per_player
-
-	match _phase:
-		Phase.BUILD_UP:
-			per_player = rules.build_up_per_player
-		Phase.SUSTAIN:
-			per_player = rules.peak_per_player
-		Phase.FADE:
-			var t := (
-				clampf((_now - _phase_started) / rules.fade_seconds, 0.0, 1.0)
-				if rules.fade_seconds > 0.0 else 1.0
-			)
-			per_player = lerpf(rules.peak_per_player, rules.relax_per_player, t)
-		Phase.RELAX:
-			per_player = rules.relax_per_player
-
-	var wanted := int(round(per_player * players))
-
-	if rules.skill_enabled and not _players.is_empty() and (
-		_phase == Phase.SUSTAIN or _phase == Phase.FADE
-	):
-		wanted = int(round(_skilled_population()))
-
-	return mini(wanted, rules.absolute_cap) if rules.absolute_cap > 0 else wanted
-
-
-## The sustain or fade population with each player's share of the peak scaled by skill.
-func _skilled_population() -> float:
-	var relax := rules.relax_per_player
-	var t := 0.0
-
-	if _phase == Phase.FADE:
-		t = (
-			clampf((_now - _phase_started) / rules.fade_seconds, 0.0, 1.0)
-			if rules.fade_seconds > 0.0 else 1.0
-		)
-
-	if _players.is_empty():
-		return 0.0
-
-	return _table.skilled_total(rules, rules.peak_per_player, relax, t)
-
-
-func _spawn_toward_target() -> void:
-	if population.is_empty() or _players.is_empty():
-		return
-
-	var wanted := target_population() - spawner.world_count()
-
-	if wanted <= 0:
-		return
-
-	var burst := mini(wanted, rules.spawn_burst) if rules.spawn_burst > 0 else wanted
-	var placed := 0
-	var at := Vector3.ZERO
-
-	for i in burst:
-		var spot := choose_spawn_point()
-
-		if not spot.ok:
-			refused_placements += 1
-			break
-
-		at = spot.value
-
-		# Round-robin through the population list rather than a random pick, so the
-		# weighting is exact rather than approached. A random pick from a four-entry
-		# list gives four brutes in a row often enough for a player to notice and
-		# conclude the director is broken.
-		var kind := population[(_total_spawns + i) % population.size()]
-
-		if rules.specials_enabled and rules.special_kinds.has(kind):
-			kind = _kind_within_budget(kind, (_total_spawns + i) % population.size())
-
-			if kind == &"":
-				continue
-
-		# [b]The spawner says which dimension its world is, and this is the only place the
-		# director cares.[/b] Everything above — the stress, the phase, the population
-		# target, the scoring of a spawn point — is arithmetic on points in GameSpice NPC's own
-		# plane and is identical either way. A 2D game forking this file to change one
-		# call would be forking the whole director to avoid a `Vector3`.
-		var made: GSNpcInstance = (
-			spawner.spawn_2d(kind, GSNpcInstance.from_plane(at), &"director")
-			if spawner.two_dimensional
-			else spawner.spawn(kind, at, &"director")
-		)
-
-		if made != null:
-			placed += 1
-
-			if rules.specials_enabled and rules.special_kinds.has(kind):
-				_specials.spend()
-
-	if placed <= 0:
-		return
-
-	_total_spawns += placed
-	spawn_count += placed
-	wave_count += 1
-
-	wave_spawned.emit(at, placed)
-
-
-## [param kind] if the specials budget allows it, else the next ordinary kind, else empty.
-func _kind_within_budget(kind: StringName, start: int) -> StringName:
-	var alive := 0
-
-	for special in rules.special_kinds:
-		alive += spawner.count_of(special)
-
-	if _specials.allows(rules, alive):
-		return kind
-
-	_specials.denied += 1
-
-	for offset in population.size():
-		var other := population[(start + offset) % population.size()]
-
-		if not rules.special_kinds.has(other):
-			return other
-
-	return &""
+	return 0 if _sim == null else _sim.target(self)
 
 
 # --- Where ---------------------------------------------------------------------
 
-## Picks somewhere to put one enemy, or a refusal saying why not.
-##
-## [b]Preference, not a search for the best.[/b] The candidates are scored and the best
-## legal one wins, which sounds like the same thing and is not: an unscored search that
-## takes the first legal point puts every wave in the same doorway, because the point
-## list is in the order the map generated it.
+## Picks somewhere to put one enemy, or a refusal saying why not. The best-scored legal point wins, not the first: the
+## point list is in the order the map generated it, and the first would put every wave in the same doorway.
+# native-twin: GSSimNpcDirector.choice
 func choose_spawn_point() -> GSResult:
 	if spawn_points.is_empty():
 		return GSResult.fail(
@@ -457,23 +248,7 @@ func choose_spawn_point() -> GSResult:
 			"The director has no spawn points, so it has nowhere to put anything."
 		)
 
-	var ahead_of := _wanted_flow()
-	var allow_behind := (
-		rules.behind_fraction > 0.0
-		and float(_behind_spawns) < float(maxi(_total_spawns, 1)) * rules.behind_fraction
-	)
-
-	var use_sites := not _sites.is_empty() and _sites.size() == spawn_points.size()
-
-	_scan_players()
-	_scan_party = _party_flow()
-	_party_known = true
-	var found := (
-		_best_scored(use_sites, allow_behind, ahead_of) if _is_scoring_overridden()
-		else _best_native(use_sites, allow_behind, ahead_of)
-	)
-	_party_known = false
-	_end_scan()
+	var found: int = -1 if _sim == null else _sim.choice(self)
 
 	if found < 0:
 		return GSResult.fail(
@@ -482,18 +257,11 @@ func choose_spawn_point() -> GSResult:
 			"%d considered" % spawn_points.size()
 		)
 
-	var best := spawn_points[found]
-
-	# Asked again of the winner alone, exactly as [method _spawn_score] asked it.
-	if flow != null and flow.has_route() and flow.flow_of(best) < _party_flow():
-		_behind_spawns += 1
-
-	last_site = _sites[found] if use_sites else null
-	return GSResult.success(best)
+	return GSResult.success(spawn_points[found])
 
 
 ## The index of the point [method _spawn_score] likes best, the first among equals, or -1.
-## Runs only for a director or a flow that overrides a hook; everybody else gets [method _best_native].
+## Runs only for a director or a flow that overrides a hook; everybody else gets the native choice.
 func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
 	var best := -1
 	var best_score := -INF
@@ -507,23 +275,6 @@ func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
 			best = index
 
 	return best
-
-
-## The same choice in one native call: distances, route, sites and sight rays.
-# native-twin: GSSimNpcDirector.choose_for
-func _best_native(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
-	return -1 if _sim == null else _sim.choose_for(self, use_sites, allow_behind, ahead_of)
-
-
-## Whether this director or its flow overrides something the native choice would skip.
-# native-twin: GSSimNpcDirector.scoring_overridden
-func _is_scoring_overridden() -> bool:
-	return _sim != null and _sim.scoring_overridden(self)
-
-
-# native-twin: GSSimNpcDirector.flow_overridden
-func _is_flow_overridden() -> bool:
-	return _sim != null and _sim.flow_overridden(flow)
 
 
 ## How much [method choose_spawn_point] wants [param point] (higher is better), or -INF where
@@ -585,43 +336,10 @@ func _party_flow() -> float:
 	return flow.furthest_of(_positions())
 
 
-func _wanted_flow() -> float:
-	return _party_flow() + rules.spawn_ahead
-
-
 ## Whether any player has a clear line from eye height to somebody standing at [param point].
 # native-twin: GSSimNpcDirector.sees_from
 func _is_visible_to_any_player(point: Vector3) -> bool:
 	return _sim != null and _sim.sees_from(spawner, _positions(), point)
-
-
-# --- Reclaiming ------------------------------------------------------------------
-
-## Removes what the party has left behind.
-##
-## [b]Behind along the ROUTE, not merely far away.[/b] Distance alone reclaims the wave
-## waiting in the room the party is about to walk into, which is the wave that was the
-## whole point. GameSpice NPC's own reclaim is the distance-based safety net underneath this.
-func _reclaim_behind() -> void:
-	var sim := _sim
-
-	if sim == null or flow == null or not flow.has_route() or _players.is_empty():
-		return
-
-	var behind_of := _party_flow() - rules.spawn_max_distance
-
-	if not _is_flow_overridden():
-		for id in sim.left_behind(spawner, flow.points, behind_of):
-			spawner.remove(id, GSNpcSpawner.REASON_RECLAIMED)
-
-		return
-
-	var idle: Array = sim.idle(spawner)  # perf-lint: allow untyped_array ids and places, one call per reclaim
-	var flows := flow.flows_of(idle[1])
-
-	for i in flows.size():
-		if flows[i] < behind_of:
-			spawner.remove(idle[0][i], GSNpcSpawner.REASON_RECLAIMED)
 
 
 # --- Reporting -------------------------------------------------------------------

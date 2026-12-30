@@ -2,6 +2,7 @@ class_name GSNpcDirectorSpecials
 extends RefCounted
 
 ## A cooldown budget for special and elite spawns: one is earned per cooldown, up to a cap.
+## GameSpice Sim's GSSimNpcDirector.tick earns and spends it.
 
 ## Spawns currently available.
 var budget: float = 0.0
@@ -15,20 +16,3 @@ func reset(rules: GSNpcDirectorRules) -> void:
 	budget = float(rules.special_budget_cap)
 	spawned = 0
 	denied = 0
-
-
-func advance(rules: GSNpcDirectorRules, delta: float) -> void:
-	budget = minf(budget + delta / rules.special_cooldown_seconds, float(rules.special_budget_cap))
-
-
-## Whether one more special may spawn given [param alive] already out.
-func allows(rules: GSNpcDirectorRules, alive: int) -> bool:
-	if budget < 1.0:
-		return false
-
-	return rules.special_max_alive <= 0 or alive < rules.special_max_alive
-
-
-func spend() -> void:
-	budget = maxf(budget - 1.0, 0.0)
-	spawned += 1
