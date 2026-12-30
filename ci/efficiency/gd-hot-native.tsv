@@ -37,7 +37,6 @@ addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::strength_of::hot_gdscri
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::style_from::hot_gdscript	8
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::style_name::hot_gdscript	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::take::hot_gdscript	9
-addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::tick::hot_gdscript	27
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::wave_size::hot_gdscript	2
 addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::due::hot_gdscript	2
 addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::forget::hot_gdscript	2

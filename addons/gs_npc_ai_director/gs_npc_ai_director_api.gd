@@ -10,5 +10,6 @@ extends RefCounted
 # GSNpcDirectorSight and GSNpcDirectorFlow.native are gone;
 
 # 8 the whole tick is GSSimNpcDirector.tick (needs gs-sim API 390); GSNpcDirectorSpecials.advance, allows and spend are gone.
-const LEVEL := 8
+# 9 GSNpcDirectorWaves.tick is GSSimDirectorWaves.tick (needs gs-sim API 395).
+const LEVEL := 9
 const OLDEST := 8

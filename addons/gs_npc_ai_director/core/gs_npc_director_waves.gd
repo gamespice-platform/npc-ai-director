@@ -189,36 +189,9 @@ func stop() -> void:
 ## One step. [param p_alive] is how many of the current wave are still alive (ROUNDS; the
 ## other styles may pass anything), [param p_players] how many players there are now: a wave
 ## is sized when it starts, so somebody joining mid-wave makes the next one bigger, not this.
+# native-twin: GSSimDirectorWaves.tick
 func tick(delta: float, p_alive: int, p_players: int) -> void:
-	if stage == Stage.IDLE or stage == Stage.DONE:
-		return
-
-	alive = maxi(p_alive, 0)
-	players = maxi(p_players, 1)
-	elapsed += delta
-	stage_elapsed += delta
-
-	match stage:
-		Stage.QUIET:
-			if stage_elapsed >= _quiet_length():
-				_start_horde(index)
-		Stage.HORDE:
-			match style:
-				Style.ROUNDS:
-					_owed = minf(_owed + release_rate() * delta, float(budget - sent))
-					if sent >= budget:
-						since_last_sent += delta
-						if alive <= 0:
-							_end_horde(false)
-						elif since_last_sent >= overtime_seconds \
-								or (alive <= straggler_count and since_last_sent >= straggler_seconds):
-							_end_horde(true)
-				Style.CYCLE:
-					if stage_elapsed >= horde_seconds:
-						_end_horde(false)
-				Style.CLOCK:
-					if horde_seconds > 0.0 and stage_elapsed >= horde_seconds:
-						_end_horde(false)
+	if ClassDB.class_exists(&"GSSimDirectorWaves"): ClassDB.class_call_static(&"GSSimDirectorWaves", &"tick", self, delta, p_alive, p_players)
 
 
 ## ROUNDS: up to [param most] of the wave to release now, taken off what is owed. The game
