@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # History
 
 Bugs the suite found while the director was being written. The lessons that still apply are rules in [CLAUDE.md](../CLAUDE.md) and [design.md](design.md).

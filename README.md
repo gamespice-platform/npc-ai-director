@@ -156,6 +156,7 @@ godot --headless --path . res://examples/waves_selftest.tscn
 
 - [`docs/history.md`](docs/history.md): History.
 - [`docs/waves.md`](docs/waves.md): Waves as config.
+- [`docs/design.md`](docs/design.md): Why the director is shaped the way it is, and why the obvious alternative is wrong in each case.
 
 ## Used by
 

@@ -1,3 +1,5 @@
+<p align="right"><a href="../README.md">← Back to README</a></p>
+
 # Waves as config
 
 Built in this repository (API level 4): `GSWaveSet`, `GSWaveSpec`, `GSNpcDirectorWaves.from_profile`, the `waves_check` tool and `examples/waves_selftest.tscn`. The rotation (gs-map) and the game wiring are later tasks. The section "As built" at the end lists the choices the design left open.
