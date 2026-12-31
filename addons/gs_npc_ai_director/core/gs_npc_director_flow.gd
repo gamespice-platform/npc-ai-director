@@ -23,13 +23,8 @@ var points: PackedVector3Array = PackedVector3Array()
 
 const NATIVE_CLASS := &"GSSimNpcDirector"
 
-## A subclass overriding one of these is asked point by point.
-const HOOKS: PackedStringArray = ["flow_of", "has_route", "set_route"]
-
+## GameSpice Sim's GSSimNpcDirector, made on the first question.
 var _sim: Object = null
-var _sim_tried: bool = false
-## For [method flow_of] itself, which an override may still call through super.
-var _route_sim: Object = null
 
 static var _missing_said: bool = false
 
@@ -74,52 +69,28 @@ func flow_of(p: Vector3) -> float:
 	if not has_route():
 		return 0.0
 
-	if _route_sim == null:
-		_route_sim = make_sim()
+	if _sim == null:
+		_sim = make_sim()
 
-	return _route_sim.flow(points, p) if _route_sim != null else 0.0
+	return _sim.flow(points, p) if _sim != null else 0.0
 
 
-## [method flow_of] for each of [param at], in one native pass, or one by one for a subclass with its own [constant HOOKS].
+## [method flow_of] for each of [param at]. gs-sim asks a subclass with its own [method flow_of] or [method has_route] point by point.
+# native-twin: GSSimNpcDirector.flows_of
 func flows_of(at: PackedVector3Array) -> PackedFloat64Array:
-	var sim := native_sim()
+	if _sim == null:
+		_sim = make_sim()
 
-	if sim != null:
-		return sim.flows(points, at)
-
-	var out := PackedFloat64Array()
-	out.resize(at.size())
-
-	for i in at.size():
-		out[i] = flow_of(at[i])
-
-	return out
+	return _sim.flows_of(self, at) if _sim != null else PackedFloat64Array()
 
 
 ## The largest [method flow_of] among [param at]; 0 with none.
+# native-twin: GSSimNpcDirector.furthest_of
 func furthest_of(at: PackedVector3Array) -> float:
-	var sim := native_sim()
+	if _sim == null:
+		_sim = make_sim()
 
-	if sim != null:
-		return sim.furthest(points, at)
-
-	var furthest := 0.0
-
-	for p in at:
-		furthest = maxf(furthest, flow_of(p))
-
-	return furthest
-
-
-## GameSpice Sim's GSSimNpcDirector, or null without it or with a hook overridden.
-func native_sim() -> Object:
-	if not _sim_tried:
-		_sim_tried = true
-
-		if not GSNativeHooks.overridden(self, GSNpcDirectorFlow, HOOKS, "npc director route"):
-			_sim = make_sim()
-
-	return _sim
+	return _sim.furthest_of(self, at) if _sim != null else 0.0
 
 
 ## GameSpice Sim's kernel; null, and said once, without it.

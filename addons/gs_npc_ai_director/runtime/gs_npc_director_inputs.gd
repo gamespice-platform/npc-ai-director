@@ -25,15 +25,11 @@ var site_filter: Callable = Callable()
 ## The site the last successful [method choose_spawn_point] used, or null.
 var last_site: Variant = null
 
-## Score, in metres of preference, that one unit of a site's [code]weight[/code] above 1 is worth.
-const SITE_WEIGHT_METRES := 10.0
+## GameSpice Sim's GSSimNpcDirector.
+var _sim: Object = GSNpcDirectorFlow.make_sim()
 
 ## Player id -> the player's slot in [member _table], in slot order.
 var _players: Dictionary[StringName, int] = {}
-## The players' positions for one spawn choice's scan of the candidate points; see [method _scan_players].
-var _scan_positions: PackedVector3Array = PackedVector3Array()
-var _scan_valid := false
-
 ## GameSpice Sim's GSSimDirectorStress: every player's position, health, stress, travel and skill record.
 ## Null without gs-sim, and then the director has no players and does nothing.
 var _table: Object = _make_table()
@@ -138,19 +134,9 @@ func report_player(id: StringName, position: Vector3, health_fraction: float) ->
 
 ## [method report_player] for everybody at once: [param names] (StringNames), where each is, and health as a fraction.
 ## Hand the same Array while who is in it stays the same: the slots are looked up only for a new one.
+# native-twin: GSSimNpcDirector.report_rows
 func report_rows(names: Array, positions: PackedVector3Array, health: PackedFloat64Array) -> void:  # perf-lint: allow untyped_array compared by identity, as the native Array comes
-	if positions.size() != names.size() or health.size() != names.size():
-		push_error("GSNpcDirector.report_rows: the columns differ in length")
-		return
-
-	if _table == null:
-		return
-
-	if not is_same(names, _row_names) or _row_slots.size() != names.size():
-		_row_names = names
-		_row_slots = _table.join_rows(_players, names)
-
-	_table.report(_row_slots, positions, health)
+	if _sim != null: _sim.report_rows(self, names, positions, health)
 
 
 ## Forgets a player who disconnected or is spectating, stress and all: a director must not build a peak for
@@ -193,36 +179,12 @@ func party_travel() -> float:
 	return 0.0 if _players.is_empty() else float(_table.travel())
 
 
-## Distance from [param point] to the closest player; INF with none. Squared distances over the positions
-## [method _scan_players] gathered, one square root at the end: same value as the per-player distance_to
-## minimum, and no Dictionary walk or Object cast per candidate point.
+## Distance from [param point] to the closest player; INF with none. An override hook of the spawn choice.
+# native-twin: GSSimDirectorStress.nearest
 func _distance_to_nearest_player(point: Vector3) -> float:
-	var one_off := not _scan_valid
-
-	if one_off:
-		_scan_players()
-
-	var nearest := INF
-
-	for position in _scan_positions:
-		nearest = minf(nearest, point.distance_squared_to(position))
-
-	_scan_valid = _scan_valid and not one_off
-	return sqrt(nearest)
+	return INF if _players.is_empty() else _table.nearest(point)
 
 
-## Gathers the players' positions once for a run of [method _distance_to_nearest_player] calls (one spawn
-## choice scans every candidate point); the choice drops them, so a later call sees moved players.
-func _scan_players() -> void:
-	_scan_valid = true
-
-	_scan_positions = PackedVector3Array() if _players.is_empty() else _table.positions()
-
-
-## Where the players are, in [member _players] order: this scan's, or gathered now.
+## Where the players are, in [member _players] order.
 func _positions() -> PackedVector3Array:
-	if not _scan_valid:
-		_scan_players()
-		_scan_valid = false
-
-	return _scan_positions
+	return PackedVector3Array() if _players.is_empty() else _table.positions()

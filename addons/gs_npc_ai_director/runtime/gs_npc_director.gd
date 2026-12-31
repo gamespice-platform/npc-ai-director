@@ -104,23 +104,9 @@ var _threats := PackedInt32Array()
 ## Numbers per player in GSSimDirectorStress's rows: position, health, stress, travelled, and what the last tick saw.
 const STRESS_ROW := 12
 
-## GameSpice Sim's GSSimNpcDirector.
-var _sim: Object = GSNpcDirectorFlow.make_sim()
-
-## [method _party_flow] for one spawn choice's scan, while [member _party_known].
-var _scan_party: float = 0.0
-var _party_known: bool = false
-
 var wave_count: int = 0
 var spawn_count: int = 0
 var refused_placements: int = 0
-
-
-## Whether [param site] is allowed in the current phase and by its cap and filter.
-## Distance and sight are the caller's, because sight costs a raycast.
-# native-twin: GSSimNpcDirector.allows
-func _site_allows(site: Variant) -> bool:
-	return _sim != null and _sim.allows(self, site)
 
 
 func _ready() -> void:
@@ -198,25 +184,10 @@ func stress() -> float:
 	return _table.stress(rules.stress_from_worst_player)
 
 
+## An override hook: gs-sim changes the phase itself and asks here only when a class overrides it.
+# native-twin: GSSimNpcDirector.go_to
 func _go_to(to: Phase) -> void:
-	var from := _phase
-	_phase = to
-	_phase_started = _now
-
-	if to == Phase.RELAX:
-		# The travel counters start now, or the relax ends on distance the party covered
-		# during the fight — which is most of it, and the relax would be over before it
-		# began.
-		if _table != null:
-			_table.reset_travel()
-
-	phase_changed.emit(from, to)
-
-	GSLog.debug(CHANNEL, "pacing", {
-		"from": Phase.keys()[from],
-		"to": Phase.keys()[to],
-		"stress": "%.2f" % stress(),
-	})
+	if _sim != null: _sim.go_to(self, to)
 
 
 func phase() -> Phase:
@@ -260,80 +231,11 @@ func choose_spawn_point() -> GSResult:
 	return GSResult.success(spawn_points[found])
 
 
-## The index of the point [method _spawn_score] likes best, the first among equals, or -1.
-## Runs only for a director or a flow that overrides a hook; everybody else gets the native choice.
-func _best_scored(use_sites: bool, allow_behind: bool, ahead_of: float) -> int:
-	var best := -1
-	var best_score := -INF
-
-	for index in spawn_points.size():
-		var site: Variant = _sites[index] if use_sites else null  # perf-lint: allow untyped_var a site is duck-typed
-		var score := _spawn_score(spawn_points[index], site, use_sites, allow_behind, ahead_of)
-
-		if score > best_score:
-			best_score = score
-			best = index
-
-	return best
-
-
-## How much [method choose_spawn_point] wants [param point] (higher is better), or -INF where
-## the rules or its [param site] forbid it.
+## How much [method choose_spawn_point] wants [param point] (higher is better), or -INF where the rules or its
+## [param site] forbid it. An override hook: gs-sim scores every point itself and asks here only when a class overrides it.
+# native-twin: GSSimNpcDirector.score
 func _spawn_score(point: Vector3, site: Variant, use_sites: bool, allow_behind: bool, ahead_of: float) -> float:
-	var nearest := _distance_to_nearest_player(point)
-	var min_distance := rules.spawn_min_distance
-	var max_distance := rules.spawn_max_distance
-	var sight := "any"
-
-	if use_sites:
-		if not _site_allows(site):
-			return -INF
-
-		var site_min := float(_site_get(site, "min_player_distance", 0.0))
-		var site_max := float(_site_get(site, "max_player_distance", 0.0))
-		min_distance = site_min if site_min > 0.0 else min_distance
-		max_distance = site_max if site_max > 0.0 else max_distance
-		sight = String(_site_get(site, "sight", "any"))
-
-	if nearest < min_distance or nearest > max_distance:
-		return -INF
-
-	if sight == "any":
-		if rules.spawn_out_of_sight and _is_visible_to_any_player(point):
-			return -INF
-	elif _is_visible_to_any_player(point) != (sight == "visible_to_players"):
-		return -INF
-
-	var score := 0.0
-
-	if flow != null and flow.has_route():
-		var point_flow := flow.flow_of(point)
-		var party := _scan_party if _party_known else _party_flow()
-		if point_flow < party and not allow_behind:
-			return -INF
-
-		# Closest to the preferred flow position wins. A director that simply took
-		# the furthest-ahead point spawns everything at the end of the map, where it
-		# waits for the party for two minutes and then arrives as one enormous wave.
-		score = -absf(point_flow - ahead_of)
-	else:
-		# No route: prefer the middle of the legal band. In an arena "ahead" has no
-		# meaning and the useful preference is "not right on top of them, not so far
-		# away it never arrives".
-		var middle := (min_distance + max_distance) * 0.5
-		score = -absf(nearest - middle)
-
-	if use_sites:
-		score += (float(_site_get(site, "weight", 1.0)) - 1.0) * SITE_WEIGHT_METRES
-
-	return score
-
-
-func _party_flow() -> float:
-	if flow == null or not flow.has_route() or _players.is_empty():
-		return 0.0
-
-	return flow.furthest_of(_positions())
+	return -INF if _sim == null else _sim.score(self, point, site, use_sites, allow_behind, ahead_of)
 
 
 ## Whether any player has a clear line from eye height to somebody standing at [param point].
