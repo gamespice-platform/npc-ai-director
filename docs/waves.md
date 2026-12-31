@@ -21,7 +21,7 @@ The director takes no dependency on gs-map or gs-match: the game passes a set id
 
 ## Layers
 
-Same tiers as `GSProfile`, weakest first: schema defaults < `cfg/addons/gs_npc_ai_director/waves/<set>.yml` < `cfg/game/<game>/waves/<set>.yml` < `cfg/server/addons/gs_npc_ai_director/waves/<set>.yml` < `cfg/server/game/<game>/waves/<set>.yml` < environment < command line. A server owner copies nothing: a file in `cfg/server/game/<game>/waves/` with a few keys overrides those keys of the game's set (`extends:` is implied for the same id). Dictionaries merge by key and lists replace, so waves are a map keyed by number, never a list; otherwise changing wave 5 would mean restating all ten.
+Same tiers as `GSProfile`, weakest first: schema defaults < `cfg/addon/gs_npc_ai_director/waves/<set>.yml` < `cfg/game/<game>/waves/<set>.yml` < `cfg/server/addon/gs_npc_ai_director/waves/<set>.yml` < `cfg/server/game/<game>/waves/<set>.yml` < environment < command line. A server owner copies nothing: a file in `cfg/server/game/<game>/waves/` with a few keys overrides those keys of the game's set (`extends:` is implied for the same id). Dictionaries merge by key and lists replace, so waves are a map keyed by number, never a list; otherwise changing wave 5 would mean restating all ten.
 
 Environment and command line use the profile prefix: `PROFILE_WAVES_SCHOOL_HOLD_COUNT=12`, `--profile.waves/school_hold.count=12`. Only scalars in the schema can be overridden that way; wave entries are file-only.
 
@@ -30,7 +30,7 @@ Environment and command line use the profile prefix: `PROFILE_WAVES_SCHOOL_HOLD_
 Two levels. The set holds the schedule and defaults; `waves:` holds per-wave deviations. A wave with no entry is generated from the formula in `GSNpcDirectorWaves` (`wave_base`, `wave_per_player`, `growth`, `growth_accel`), so a ten-wave hold is five lines and a hand-made campaign is as long as its author likes.
 
 ```yaml
-# cfg/addons/gs_npc_ai_director/waves/hold.yml  (the addon's neutral default)
+# cfg/addon/gs_npc_ai_director/waves/hold.yml  (the addon's neutral default)
 style: rounds            # rounds | cycle | clock (GSNpcDirectorWaves.Style)
 count: 10
 first_quiet: 30          # seconds
@@ -83,7 +83,7 @@ Difficulty is a named preset in the set, picked by the map entry; it multiplies 
 GameSpice Map's rotation file says which maps rotate. Add one optional field to a rotation entry, resolved by the same `defaults:` / `games:` layers:
 
 ```yaml
-# cfg/addons/gs_map/maps.yml (rotation.md names it cfg/maps.yml; confirm which is current)
+# cfg/addon/gs_map/maps.yml (rotation.md names it cfg/maps.yml; confirm which is current)
 games:
   game-zombie-zone:
     rotation: survival
@@ -168,6 +168,6 @@ Choices where the design was open (Christian has not answered; change them here 
 - `alive_cap` is the set's ceiling on enemies alive at once for N players (`schedule.alive_cap()`); the game applies it with the spawner.
 - The map-cycle hook is `GSWaveSet.progress(map_key, wave, count, done)`, emitted when a wave starts and when the set finishes, plus `reached` (map key to highest wave) and `progress_of(key)`. The director does not name gs-map: the game sets `map_key` at map start and feeds the signal to whatever tracks per-map progress.
 - `waves_check` lists a set's layers under each `ok` line. Run it as `godot --headless --path . --script res://addons/gs_npc_ai_director/tools/waves_check.gd -- --game=<game> [--roots=a,b] [--check-npcs]`; it builds each set once per difficulty it names and ends with `WAVES_CHECK sets=N failed=M`.
-- The shipped default is `cfg/addons/gs_npc_ai_director/waves/hold.yml`; a game's roots must contain it (copy `cfg/` into the pack) or its sets cannot `extends: hold`.
+- The shipped default is `cfg/addon/gs_npc_ai_director/waves/hold.yml`; a game's roots must contain it (copy `cfg/` into the pack) or its sets cannot `extends: hold`.
 - `examples/zombie-zone/game/game-zombie-zone/waves/default.yml` is the drafted game layer carrying today's Zombie Zone numbers (`waves_check` passes on it with `--roots=res://cfg,res://examples/zombie-zone`); the game copies it to `cfg/game/game-zombie-zone/waves/`.
 - The rotation tie is built: GameSpice Core `GSRotationSpec` mapping entries, GameSpice Map `GSMapDef.play` and `play_candidates`; game-zombie-zone reads them with `sv_waves` (`game/zz_wave_sets.gd`).

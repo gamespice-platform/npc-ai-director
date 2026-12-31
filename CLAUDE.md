@@ -31,7 +31,7 @@ ln -s ../../gs-npc/addons/gs_npc addons/gs_npc
 | `addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd` | `GSNpcStuckRescue`: per-NPC progress toward the players, answering NONE, REPATH or RELOCATE after configurable stalls (shorter when few NPCs remain); the game does the repath and the move |
 | `addons/gs_npc_ai_director/core/gs_wave_set.gd` | `GSWaveSet`: a `waves` profile (kind `waves`, `cfg/game/<game>/waves/<id>.yml`) resolved to a `GSWaveSpec` per wave; ranges, `last`, difficulty, validation, the `wave_resolved` hook, the per-map `progress` signal ([waves](docs/waves.md)) |
 | `addons/gs_npc_ai_director/tools/waves_check.gd` | the headless validator for every wave set of a game |
-| `cfg/addons/gs_npc_ai_director/waves/hold.yml` | the neutral default set a game `extends` |
+| `cfg/addon/gs_npc_ai_director/waves/hold.yml` | the neutral default set a game `extends` |
 | `addons/gs_npc_ai_director/gs_npc_ai_director_api.gd` | the API level (`GSAddonApi`): 7 since the director's tick runs in gs-sim, which it needs |
 | `addons/gs_npc_ai_director/runtime/gs_npc_director.gd` | `GSNpcDirector`: the phase cycle, placement, reclaiming |
 | `addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd` | Its parent part: spawn points and sites (`set_sites`, `set_spawn_points_from_nav`), player reports and skill records |
