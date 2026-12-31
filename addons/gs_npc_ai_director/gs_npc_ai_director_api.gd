@@ -11,5 +11,6 @@ extends RefCounted
 
 # 8 the whole tick is GSSimNpcDirector.tick (needs gs-sim API 390); GSNpcDirectorSpecials.advance, allows and spend are gone.
 # 9 GSNpcDirectorWaves.tick is GSSimDirectorWaves.tick (needs gs-sim API 395).
-const LEVEL := 9
+# 10 seconds_left, remaining and daylight run in GSSimDirectorWaves (needs gs-sim API 419).
+const LEVEL := 10
 const OLDEST := 8

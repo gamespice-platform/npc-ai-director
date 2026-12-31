@@ -21,16 +21,12 @@ addons/gs_npc_ai_director/core/gs_npc_director_rules.gd::cli_prefix::hot_gdscrip
 addons/gs_npc_ai_director/core/gs_npc_director_rules.gd::env_prefix::hot_gdscript	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::_end_horde::hot_gdscript	11
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::_enter::hot_gdscript	5
-addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::_quiet_length::hot_gdscript	3
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::_start_horde::hot_gdscript	11
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::alive_cap::hot_gdscript	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::begin::hot_gdscript	10
-addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::daylight::hot_gdscript	9
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::give_back::hot_gdscript	4
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::is_last::hot_gdscript	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::release_rate::hot_gdscript	3
-addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::remaining::hot_gdscript	5
-addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::seconds_left::hot_gdscript	8
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::stage_name::hot_gdscript	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::strength::hot_gdscript	4
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::strength_of::hot_gdscript	2

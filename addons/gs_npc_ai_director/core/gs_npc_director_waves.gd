@@ -108,6 +108,9 @@ var wave_set: GSWaveSet = null
 ## The resolved wave in play (or the last that was), when there is a [member wave_set].
 var spec: GSWaveSpec = null
 
+## GameSpice Sim's GSSimDirectorWaves, which runs the clock and answers what is left of it. Null without gs-sim.
+static var _native: Object = ClassDB.instantiate(&"GSSimDirectorWaves") if ClassDB.class_exists(&"GSSimDirectorWaves") else null
+
 var _owed: float = 0.0
 
 ## The next wave's own quiet from its entry, read once on entering the quiet; -1 for the set's.
@@ -255,46 +258,23 @@ func release_rate() -> float:
 
 ## Seconds until this stage ends, or -1 when it ends on something other than time (a ROUNDS
 ## wave, an endless clock).
+# native-twin: GSSimDirectorWaves.seconds_left
 func seconds_left() -> float:
-	match stage:
-		Stage.QUIET:
-			return maxf(_quiet_length() - stage_elapsed, 0.0)
-		Stage.HORDE:
-			if style == Style.ROUNDS or (style == Style.CLOCK and horde_seconds <= 0.0):
-				return -1.0
-			return maxf(horde_seconds - stage_elapsed, 0.0)
-
-	return -1.0
+	return _native.seconds_left(self) if _native != null else -1.0
 
 
 ## ROUNDS: what is left of the wave in play: owed, and alive. -1 in the other styles.
+# native-twin: GSSimDirectorWaves.remaining
 func remaining() -> int:
-	if style != Style.ROUNDS:
-		return -1
-
-	if stage != Stage.HORDE:
-		return 0
-
-	return maxi(budget - sent, 0) + alive
+	return _native.remaining(self) if _native != null else -1
 
 
 ## How much of the light is day, 0 (night) to 1, for a CYCLE: the days ramp up through dawn
 ## and down through dusk over [member twilight_seconds]. -1 for the other styles, which
 ## keep whatever light the map has.
+# native-twin: GSSimDirectorWaves.daylight
 func daylight() -> float:
-	if style != Style.CYCLE:
-		return -1.0
-
-	if stage != Stage.QUIET:
-		return 0.0 if stage == Stage.HORDE else 1.0 if stage == Stage.DONE else 0.0
-
-	var length := _quiet_length()
-	var ramp := minf(twilight_seconds, length * 0.5)
-
-	if ramp <= 0.0:
-		return 1.0
-
-	return clampf(minf(stage_elapsed / ramp, (length - stage_elapsed) / ramp), 0.0, 1.0)
+	return _native.daylight(self) if _native != null else -1.0
 
 
 ## Whether the wave or night in play is the last.
@@ -322,13 +302,6 @@ static func style_from(text: String) -> int:
 			return Style.CLOCK
 
 	return -1
-
-
-func _quiet_length() -> float:
-	if _first_quiet_pending:
-		return first_quiet_seconds
-
-	return _quiet_own if _quiet_own >= 0.0 else quiet_seconds
 
 
 func _enter(to: int, k: int) -> void:
