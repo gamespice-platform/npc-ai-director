@@ -305,43 +305,15 @@ static func style_from(text: String) -> int:
 
 
 func _enter(to: int, k: int) -> void:
-	stage = to
-	index = k
-	stage_elapsed = 0.0
-	_quiet_own = wave_set.quiet_of(k) if wave_set != null and to == Stage.QUIET else -1.0
-	stage_changed.emit(stage, index)
+	GSSimDirectorWaves.enter(self, to, k)
 
 
 func _start_horde(k: int) -> void:
-	_first_quiet_pending = false
-	spec = wave_set.resolve(k, players) if wave_set != null else null
-	budget = spec.size if spec != null else (wave_size(k, players) if style == Style.ROUNDS else 0)
-	sent = 0
-	_owed = 0.0
-	since_last_sent = 0.0
-	overtime = false
-	_enter(Stage.HORDE, k)
-
-	if wave_set != null:
-		wave_set.report_progress(k, false)
-		wave_started.emit(spec)
+	GSSimDirectorWaves.start(self, k)
 
 
 func _end_horde(over_time: bool) -> void:
-	overtime = over_time
-	budget = 0
-	sent = 0
-	_owed = 0.0
-
-	if is_last():
-		_enter(Stage.DONE, index)
-
-		if wave_set != null:
-			wave_set.report_progress(index, true)
-
-		finished.emit()
-	else:
-		_enter(Stage.QUIET, index + 1)
+	GSSimDirectorWaves.end(self, over_time)
 
 
 func describe() -> Dictionary:
