@@ -71,6 +71,7 @@ static func _site_get(site: Variant, key: String, fallback: Variant) -> Variant:
 ## Fills [member spawn_points] from a map's navigation, thinned to [param minimum_spacing] (not a nicety: each candidate in
 ## band costs [method choose_spawn_point] a raycast, so a few thousand unthinned points is a few thousand per wave; 8 m is a room).
 ## [param filter] drops what an NPC should not stand on (`GSNpcNavFilter.walking_only()`, `exclude_flags = AVOID`). Returns how many were kept.
+# hot-script: rules runs when a tree or director is set up. Per-tick work here: WRITE IT IN RUST.
 func set_spawn_points_from_nav(
 	nav: GSNpcNavData,
 	minimum_spacing: float = 8.0,
