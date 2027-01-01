@@ -4,10 +4,7 @@ addons/gs_npc_ai_director/core/gs_npc_director_flow.gd::describe::untyped_array	
 addons/gs_npc_ai_director/core/gs_npc_director_grace.gd::describe::untyped_array	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::describe::untyped_array	1
 addons/gs_npc_ai_director/core/gs_npc_director_waves.gd::from_profile::untyped_array	1
-addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::<members>::untyped_array	2
 addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::describe::untyped_array	1
-addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::observe::alloc	2
-addons/gs_npc_ai_director/core/gs_npc_stuck_rescue.gd::observe::untyped_array	1
 addons/gs_npc_ai_director/core/gs_wave_set.gd::<members>::untyped_array	8
 addons/gs_npc_ai_director/core/gs_wave_set.gd::_call_validate_extra::dynamic_call	1
 addons/gs_npc_ai_director/core/gs_wave_set.gd::_call_validate_extra::string_build	1
@@ -52,8 +49,6 @@ addons/gs_npc_ai_director/core/gs_wave_set.gd::specials_within_budget::alloc	1
 addons/gs_npc_ai_director/core/gs_wave_set.gd::specials_within_budget::untyped_array	1
 addons/gs_npc_ai_director/core/gs_wave_spec.gd::<members>::untyped_array	4
 addons/gs_npc_ai_director/core/gs_wave_spec.gd::to_dictionary::untyped_array	1
-addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_go_to::alloc	1
-addons/gs_npc_ai_director/runtime/gs_npc_director.gd::_go_to::string_build	1
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::choose_spawn_point::string_build	1
 addons/gs_npc_ai_director/runtime/gs_npc_director.gd::describe::untyped_array	1
 addons/gs_npc_ai_director/runtime/gs_npc_director_inputs.gd::<members>::untyped_array	1
