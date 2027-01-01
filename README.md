@@ -2,6 +2,8 @@
 
 Decides how many enemies are alive and where new ones appear, based on how hard the players are having it. It also has a wave, night and clock scheduler for games where the players hold a place.
 
+Requires Godot 4.7+.
+
 Part of the [**GameSpice**](https://gamespice.net) collection: modular, MIT-licensed building blocks for games on the GameSpice platform (only the TMC website back end is closed). It is MIT, built with Claude Code, and has headless self-tests you run with Godot (see Test below). It is also in use: the games in [Zee's Games](https://zeesgames.com) are built on GameSpice addons like this one and run on live servers, so the director has been through real play.
 
 ## In game
@@ -35,7 +37,7 @@ The director only decides how many and where. What an enemy does is up to its br
 
 ## Install / Getting started
 
-You need [Godot 4.7](https://godotengine.org/download). [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap) clones every project and links the addons for you.
+You need [Godot 4.7+](https://godotengine.org/download). [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap) clones every project and links the addons for you.
 
 By hand: copy `addons/gs_npc_ai_director/`, [GameSpice NPC](https://github.com/gamespice-platform/npc)'s `addons/gs_npc/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into your project and enable them in **Project > Project Settings > Plugins**.
 
