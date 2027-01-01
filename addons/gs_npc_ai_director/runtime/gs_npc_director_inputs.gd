@@ -181,6 +181,7 @@ func party_travel() -> float:
 
 ## Distance from [param point] to the closest player; INF with none. An override hook of the spawn choice.
 # native-twin: GSSimDirectorStress.nearest
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _distance_to_nearest_player(point: Vector3) -> float:
 	return INF if _players.is_empty() else _table.nearest(point)
 
