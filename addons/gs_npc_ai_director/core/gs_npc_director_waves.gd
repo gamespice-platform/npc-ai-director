@@ -108,8 +108,8 @@ var wave_set: GSWaveSet = null
 ## The resolved wave in play (or the last that was), when there is a [member wave_set].
 var spec: GSWaveSpec = null
 
-## GameSpice Sim's GSSimDirectorWaves, which runs the clock and answers what is left of it. Null without gs-sim.
-static var _native: Object = ClassDB.instantiate(&"GSSimDirectorWaves") if ClassDB.class_exists(&"GSSimDirectorWaves") else null
+## GameSpice Sim's GSSimDirectorWaves, which runs the clock and answers what is left of it. Null without gs-sim, said once.
+static var _native: Object = GSNativeHooks.make(&"GSSimDirectorWaves", "waves do not run")
 
 var _owed: float = 0.0
 
@@ -194,7 +194,7 @@ func stop() -> void:
 ## is sized when it starts, so somebody joining mid-wave makes the next one bigger, not this.
 # native-twin: GSSimDirectorWaves.tick
 func tick(delta: float, p_alive: int, p_players: int) -> void:
-	if ClassDB.class_exists(&"GSSimDirectorWaves"): ClassDB.class_call_static(&"GSSimDirectorWaves", &"tick", self, delta, p_alive, p_players)
+	if _native != null: ClassDB.class_call_static(&"GSSimDirectorWaves", &"tick", self, delta, p_alive, p_players)
 
 
 ## ROUNDS: up to [param most] of the wave to release now, taken off what is owed. The game
